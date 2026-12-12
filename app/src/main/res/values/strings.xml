@@ -4,4 +4,5 @@
     <string name="open_stage2">Stage 2: Camera check</string>
     <string name="check_camera">Check camera</string>
     <string name="info_placeholder">Tap the button to check the camera.</string>
+    <string name="button_works">Button works!</string>
 </resources>
