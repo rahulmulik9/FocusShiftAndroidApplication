@@ -7,4 +7,5 @@
     <string name="button_works">Button works!</string>
     <string name="camera_permission_granted">Camera permission granted.</string>
     <string name="camera_permission_denied">Camera permission denied. The app cannot check the camera.</string>
+    <string name="no_back_camera">No back camera found.</string>
 </resources>

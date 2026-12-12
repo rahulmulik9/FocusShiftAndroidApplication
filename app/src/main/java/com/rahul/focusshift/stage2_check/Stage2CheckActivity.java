@@ -2,6 +2,9 @@ package com.rahul.focusshift.stage2_check;
 
 import android.Manifest;
 import android.content.pm.PackageManager;
+import android.hardware.camera2.CameraAccessException;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
 import android.os.Bundle;
 import android.widget.Button;
 import android.widget.TextView;
@@ -59,8 +62,24 @@ public class Stage2CheckActivity extends AppCompatActivity {
         }
     }
 
-    // Step 2.4: Runs once camera permission is granted (camera checks come here next)
+    // Step 2.5a: Lists the IDs of all back-facing cameras on screen
     private void onCameraReady() {
-        infoText.setText(R.string.camera_permission_granted);
+        CameraManager manager = getSystemService(CameraManager.class);
+        StringBuilder sb = new StringBuilder();
+        try {
+            for (String id : manager.getCameraIdList()) {
+                // Reads the camera's fixed description without opening it
+                CameraCharacteristics chars = manager.getCameraCharacteristics(id);
+                Integer facing = chars.get(CameraCharacteristics.LENS_FACING);
+                // facing can be null on some devices, so check before comparing
+                if (facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) {
+                    sb.append("Back camera ID: ").append(id).append("\n");
+                }
+            }
+        } catch (CameraAccessException e) {
+            // Show the error instead of crashing
+            sb.append("Error: ").append(e.getMessage());
+        }
+        infoText.setText(sb.length() == 0 ? getString(R.string.no_back_camera) : sb.toString());
     }
 }
