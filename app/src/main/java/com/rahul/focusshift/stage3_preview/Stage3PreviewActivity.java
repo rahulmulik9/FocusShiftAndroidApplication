@@ -269,8 +269,7 @@ public class Stage3PreviewActivity extends AppCompatActivity {
             builder.addTarget(previewSurface);
             // Repeat this request for every frame until we stop it (no per-frame callback needed yet)
             captureSession.setRepeatingRequest(builder.build(), null, cameraHandler);
-            showText(getString(R.string.preview_running,
-                    previewSize.getWidth(), previewSize.getHeight()));
+            showText(getString(R.string.preview_running, previewSize.getWidth(), previewSize.getHeight()));
         } catch (CameraAccessException e) {
             showText(getString(R.string.preview_failed, e.getMessage()));
         }
