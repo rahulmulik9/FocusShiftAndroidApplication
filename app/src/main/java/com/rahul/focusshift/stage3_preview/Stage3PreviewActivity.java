@@ -1,5 +1,7 @@
 package com.rahul.focusshift.stage3_preview;
 
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.graphics.SurfaceTexture;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
@@ -8,8 +10,11 @@ import android.os.Bundle;
 import android.view.TextureView;
 import android.widget.TextView;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -22,6 +27,10 @@ public class Stage3PreviewActivity extends AppCompatActivity {
     private TextureView previewView;
     private TextView infoText;
     private String cameraId;
+
+    // Step 3.3b: shows the permission popup and sends the answer to onCameraPermissionResult
+    private final ActivityResultLauncher<String> cameraPermissionLauncher = registerForActivityResult(new ActivityResultContracts.RequestPermission(), this::onCameraPermissionResult);
+
     // Step 3.2: Android calls these methods when the preview surface changes state
     private final TextureView.SurfaceTextureListener surfaceListener =
             new TextureView.SurfaceTextureListener() {
@@ -29,7 +38,7 @@ public class Stage3PreviewActivity extends AppCompatActivity {
                 // The surface is ready; the camera can draw into it from now on
                 @Override
                 public void onSurfaceTextureAvailable(@NonNull SurfaceTexture surface, int width, int height) {
-                    infoText.setText(getString(R.string.surface_ready, width, height, cameraId));
+                    requestCameraIfNeeded();
                 }
 
                 // The preview area changed size (for example, after rotation)
@@ -82,5 +91,28 @@ public class Stage3PreviewActivity extends AppCompatActivity {
             // If the camera service fails, we fall through and return null below
         }
         return null;
+    }
+
+    // Step 3.3b: Checks the camera permission and asks for it if needed
+    private void requestCameraIfNeeded() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            onCameraPermissionGranted();
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA);
+        }
+    }
+
+    // Step 3.3b: Receives the user's answer from the permission popup
+    private void onCameraPermissionResult(boolean granted) {
+        if (granted) {
+            onCameraPermissionGranted();
+        } else {
+            infoText.setText(R.string.camera_permission_denied);
+        }
+    }
+
+    // Step 3.3b: Runs when the camera may be used (Step 3.4 opens the camera here)
+    private void onCameraPermissionGranted() {
+        infoText.setText(getString(R.string.ready_to_open, cameraId));
     }
 }
