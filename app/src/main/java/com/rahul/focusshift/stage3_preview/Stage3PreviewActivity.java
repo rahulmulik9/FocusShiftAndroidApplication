@@ -4,12 +4,18 @@ import android.Manifest;
 import android.content.pm.PackageManager;
 import android.graphics.SurfaceTexture;
 import android.hardware.camera2.CameraAccessException;
+import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.params.OutputConfiguration;
+import android.hardware.camera2.params.SessionConfiguration;
+import android.hardware.camera2.params.StreamConfigurationMap;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.util.Size;
+import android.view.Surface;
 import android.view.TextureView;
 import android.widget.TextView;
 
@@ -25,6 +31,8 @@ import androidx.core.view.WindowInsetsCompat;
 
 import com.rahul.focusshift.R;
 
+import java.util.Collections;
+
 public class Stage3PreviewActivity extends AppCompatActivity {
 
     private TextureView previewView;
@@ -38,6 +46,9 @@ public class Stage3PreviewActivity extends AppCompatActivity {
     private Handler cameraHandler;
 
     private CameraDevice cameraDevice;
+    private Size previewSize;
+    private Surface previewSurface;
+    private CameraCaptureSession captureSession;
 
     // Step 3.2: Android calls these methods when the preview surface changes state
     private final TextureView.SurfaceTextureListener surfaceListener =
@@ -67,6 +78,7 @@ public class Stage3PreviewActivity extends AppCompatActivity {
             };
 
 
+    //class for camera state callback : when camera state changes it invokes relative method
     // Step 3.4: Android calls these methods to report what happened to the camera
     private final CameraDevice.StateCallback cameraStateCallback = new CameraDevice.StateCallback() {
 
@@ -74,7 +86,7 @@ public class Stage3PreviewActivity extends AppCompatActivity {
         @Override
         public void onOpened(@NonNull CameraDevice camera) {
             cameraDevice = camera;
-            showText(getString(R.string.camera_opened, camera.getId()));
+            createPreviewSession();
         }
 
         // Another app took the camera, so we release it
@@ -93,6 +105,26 @@ public class Stage3PreviewActivity extends AppCompatActivity {
             showText(getString(R.string.camera_error, error));
         }
     };
+
+
+    // Step 3.5a: Android calls these methods when the capture session is ready or has failed
+    private final CameraCaptureSession.StateCallback sessionStateCallback =
+            new CameraCaptureSession.StateCallback() {
+
+                // The session is ready; the camera can now send frames to our surface
+                @Override
+                public void onConfigured(@NonNull CameraCaptureSession session) {
+                    captureSession = session;
+                    showText(getString(R.string.session_ready, previewSize.getWidth(), previewSize.getHeight()));
+                }
+
+                // The camera could not use the outputs we gave it
+                @Override
+                public void onConfigureFailed(@NonNull CameraCaptureSession session) {
+                    showText(getString(R.string.session_failed, "configuration failed"));
+                }
+            };
+
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -171,8 +203,12 @@ public class Stage3PreviewActivity extends AppCompatActivity {
         }
     }
 
-    // Step 3.4: Releases the camera so other apps can use it
+    // Step 3.5a: Releases the session and the camera so other apps can use the camera
     private void closeCamera() {
+        if (captureSession != null) {
+            captureSession.close();
+            captureSession = null;
+        }
         if (cameraDevice != null) {
             cameraDevice.close();
             cameraDevice = null;
@@ -182,6 +218,45 @@ public class Stage3PreviewActivity extends AppCompatActivity {
     // Step 3.4: Shows a message from any thread by switching to the main thread
     private void showText(String text) {
         runOnUiThread(() -> infoText.setText(text));
+    }
+
+    // Step 3.5a: Picks the largest preview size the camera supports, up to 1920 × 1080
+    private Size choosePreviewSize() throws CameraAccessException {
+        CameraManager manager = getSystemService(CameraManager.class);
+        CameraCharacteristics chars = manager.getCameraCharacteristics(cameraId);
+        StreamConfigurationMap map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+        // All sizes this camera can send to a TextureView
+        Size[] sizes = map.getOutputSizes(SurfaceTexture.class);
+        Size best = null;
+        for (Size s : sizes) {
+            // Larger than Full HD is not needed for a preview
+            if (s.getWidth() <= 1920 && s.getHeight() <= 1080) {
+                if (best == null || s.getWidth() * s.getHeight() > best.getWidth() * best.getHeight()) {
+                    best = s;
+                }
+            }
+        }
+        return best != null ? best : sizes[0];
+    }
+
+    // Step 3.5a: Connects the open camera to the preview surface by creating a capture session
+    private void createPreviewSession() {
+        try {
+            previewSize = choosePreviewSize();
+            SurfaceTexture texture = previewView.getSurfaceTexture();
+            // Tell the surface how big the camera frames will be
+            texture.setDefaultBufferSize(previewSize.getWidth(), previewSize.getHeight());
+            previewSurface = new Surface(texture);
+
+            SessionConfiguration config = new SessionConfiguration(
+                    SessionConfiguration.SESSION_REGULAR,
+                    Collections.singletonList(new OutputConfiguration(previewSurface)),
+                    cameraHandler::post,      // run the session callbacks on CameraThread
+                    sessionStateCallback);
+            cameraDevice.createCaptureSession(config);
+        } catch (CameraAccessException e) {
+            showText(getString(R.string.session_failed, e.getMessage()));
+        }
     }
 
 
