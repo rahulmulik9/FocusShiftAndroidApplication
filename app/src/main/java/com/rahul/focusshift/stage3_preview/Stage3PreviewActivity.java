@@ -158,8 +158,7 @@ public class Stage3PreviewActivity extends AppCompatActivity {
             return;
         }
         // Android requires this check right before openCamera (Android Studio warns without it)
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
-                != PackageManager.PERMISSION_GRANTED) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             showText(getString(R.string.camera_permission_denied));
             return;
         }
