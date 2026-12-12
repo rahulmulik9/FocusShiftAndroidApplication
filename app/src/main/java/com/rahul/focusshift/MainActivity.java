@@ -1,5 +1,6 @@
 package com.rahul.focusshift;
 
+import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.widget.Button;
@@ -11,6 +12,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.rahul.focusshift.stage2_check.Stage2CheckActivity;
+import com.rahul.focusshift.stage3_preview.Stage3PreviewActivity;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -27,13 +29,14 @@ public class MainActivity extends AppCompatActivity {
 
         // Step 2.2b: menu button for Stage 2
         Button stage2Button = findViewById(R.id.stage2Button);
-        stage2Button.setOnClickListener(v -> openStage2());
+        // Menu buttons: one per stage
+        findViewById(R.id.stage2Button).setOnClickListener(v -> openScreen(Stage2CheckActivity.class));
+        findViewById(R.id.stage3Button).setOnClickListener(v -> openScreen(Stage3PreviewActivity.class));
     }
 
-    // Step 2.2b: Opens the Stage 2 camera check screen
-    private void openStage2() {
+    // Step 3.1: Opens the given screen (used by all menu buttons)
+    private void openScreen(Class<? extends Activity> screen) {
         // An Intent asks Android to start another Activity
-        Intent intent = new Intent(this, Stage2CheckActivity.class);
-        startActivity(intent);
+        startActivity(new Intent(this, screen));
     }
 }
