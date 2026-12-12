@@ -2,4 +2,6 @@
     <string name="app_name">FocusShift</string>
     <string name="title_text">Focus Shift Camera</string>
     <string name="open_stage2">Stage 2: Camera check</string>
+    <string name="check_camera">Check camera</string>
+    <string name="info_placeholder">Tap the button to check the camera.</string>
 </resources>
