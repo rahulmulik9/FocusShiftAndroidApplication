@@ -5,6 +5,7 @@ import android.content.pm.PackageManager;
 import android.graphics.SurfaceTexture;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
 import android.os.Bundle;
 import android.os.Handler;
@@ -36,6 +37,8 @@ public class Stage3PreviewActivity extends AppCompatActivity {
     private HandlerThread cameraThread;
     private Handler cameraHandler;
 
+    private CameraDevice cameraDevice;
+
     // Step 3.2: Android calls these methods when the preview surface changes state
     private final TextureView.SurfaceTextureListener surfaceListener =
             new TextureView.SurfaceTextureListener() {
@@ -62,6 +65,34 @@ public class Stage3PreviewActivity extends AppCompatActivity {
                 public void onSurfaceTextureUpdated(@NonNull SurfaceTexture surface) {
                 }
             };
+
+
+    // Step 3.4: Android calls these methods to report what happened to the camera
+    private final CameraDevice.StateCallback cameraStateCallback = new CameraDevice.StateCallback() {
+
+        // The camera is open and ready to use
+        @Override
+        public void onOpened(@NonNull CameraDevice camera) {
+            cameraDevice = camera;
+            showText(getString(R.string.camera_opened, camera.getId()));
+        }
+
+        // Another app took the camera, so we release it
+        @Override
+        public void onDisconnected(@NonNull CameraDevice camera) {
+            camera.close();
+            cameraDevice = null;
+            showText(getString(R.string.camera_disconnected));
+        }
+
+        // The camera failed, so we release it and show the error code
+        @Override
+        public void onError(@NonNull CameraDevice camera, int error) {
+            camera.close();
+            cameraDevice = null;
+            showText(getString(R.string.camera_error, error));
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -116,17 +147,46 @@ public class Stage3PreviewActivity extends AppCompatActivity {
         }
     }
 
-    // Step 3.3c: Runs a test job on the camera thread (Step 3.4 opens the camera here)
     private void onCameraPermissionGranted() {
-        cameraHandler.post(() -> {
-            // This part runs on the camera thread
-            String threadName = Thread.currentThread().getName();
-            // Views may only be changed on the main thread, so switch back
-            runOnUiThread(() -> infoText.setText(getString(R.string.ready_on_thread, cameraId, threadName)));
-        });
+        openCamera();
+    }
+
+    // Step 3.4: Asks Android to open the camera; the result arrives in cameraStateCallback
+    private void openCamera() {
+        if (cameraId == null) {
+            showText(getString(R.string.no_back_camera));
+            return;
+        }
+        // Android requires this check right before openCamera (Android Studio warns without it)
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                != PackageManager.PERMISSION_GRANTED) {
+            showText(getString(R.string.camera_permission_denied));
+            return;
+        }
+        CameraManager manager = getSystemService(CameraManager.class);
+        try {
+            // cameraHandler makes the callback methods run on our camera thread
+            manager.openCamera(cameraId, cameraStateCallback, cameraHandler);
+        } catch (CameraAccessException e) {
+            showText(getString(R.string.camera_open_failed, e.getMessage()));
+        }
+    }
+
+    // Step 3.4: Releases the camera so other apps can use it
+    private void closeCamera() {
+        if (cameraDevice != null) {
+            cameraDevice.close();
+            cameraDevice = null;
+        }
+    }
+
+    // Step 3.4: Shows a message from any thread by switching to the main thread
+    private void showText(String text) {
+        runOnUiThread(() -> infoText.setText(text));
     }
 
 
+    //============ Step to run camera on separate thread
     // Step 3.3c: Starts the camera thread whenever the screen becomes visible
     @Override
     protected void onStart() {
@@ -134,13 +194,13 @@ public class Stage3PreviewActivity extends AppCompatActivity {
         startCameraThread();
     }
 
-    // Step 3.3c: Stops the camera thread when the screen is hidden
+    // Step 3.4: Releases the camera and stops the camera thread when the screen is hidden
     @Override
     protected void onStop() {
+        closeCamera();
         stopCameraThread();
         super.onStop();
     }
-
     // Step 3.3c: Creates a background thread with a job queue for camera work
     private void startCameraThread() {
         cameraThread = new HandlerThread("CameraThread");

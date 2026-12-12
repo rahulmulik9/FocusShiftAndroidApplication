@@ -12,4 +12,8 @@
     <string name="preview_waiting">Waiting for preview…</string>
     <string name="surface_ready">Preview surface ready: %1$d × %2$d\nCamera ID: %3$s</string>
     <string name="ready_on_thread">Ready to open camera %1$s.\nRunning on: %2$s</string>
+    <string name="camera_opened">Camera %1$s opened.</string>
+    <string name="camera_disconnected">Camera disconnected.</string>
+    <string name="camera_error">Camera error code: %1$d</string>
+    <string name="camera_open_failed">Cannot open camera: %1$s</string>
 </resources>
