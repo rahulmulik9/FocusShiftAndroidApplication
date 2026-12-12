@@ -27,10 +27,13 @@ import com.rahul.focusshift.stage4_manualfocus.CameraController;
  * Flow: surface ready → permission OK → camera.open(...) → live preview with manual focus.
  * Start or end slider moves → lens moves there, so the user sees that focus point.
  * Frames slider sets how many photos the bracketing will take.
- * Capture button shows the bracketing plan (taking photos comes in Stage 6).
+ * Capture button checks the settings and shows the bracketing plan (taking photos comes in Stage 6).
  * Leaving the screen → camera.close().
  */
 public class Stage5ControlsActivity extends AppCompatActivity implements CameraController.Listener {
+
+    // Step 5.5: smallest useful difference between start and end focus, in diopters
+    private static final float MIN_FOCUS_GAP = 0.05f;
 
     // Views
     private TextureView previewView;
@@ -145,11 +148,22 @@ public class Stage5ControlsActivity extends AppCompatActivity implements CameraC
         framesLabel.setText(getString(R.string.frames_count, frameCount));
     }
 
-    // Step 5.4: The capture button was tapped: show what the bracketing will do (taking photos comes in Stage 6)
+    // Step 5.4 + 5.5: The capture button was tapped: check the settings, then show the plan (photos come in Stage 6)
     private void onCaptureClicked() {
+        // Step 5.5: stop here and explain the problem if the settings can't work
+        int problem = checkSettings();
+        if (problem != 0) { showText(getString(problem)); return; }
         // Focus steps are evenly spaced in diopters: frameCount photos means frameCount - 1 gaps
         float step = (endDiopters - startDiopters) / (frameCount - 1);
         showText(getString(R.string.capture_plan, frameCount, dioptersToText(startDiopters), dioptersToText(endDiopters), Math.abs(step)));
+    }
+
+    // Step 5.5: Checks the bracketing settings; returns the string id of the problem, or 0 if everything is fine
+    private int checkSettings() {
+        // The slider can't go below 2, but the loop in Stage 8 divides by (frameCount - 1), so check anyway
+        if (frameCount < 2) return R.string.error_too_few_frames;
+        if (Math.abs(endDiopters - startDiopters) < MIN_FOCUS_GAP) return R.string.error_same_focus;
+        return 0;
     }
 
     // ===== Reports from CameraController (called on CameraThread) =====

@@ -35,4 +35,6 @@
     <string name="frames_count">Frames: %1$d</string>
     <string name="capture">Capture</string>
     <string name="capture_plan">Ready: %1$d frames from %2$s to %3$s (step %4$.2f diopters)</string>
+    <string name="error_too_few_frames">Choose at least 2 frames.</string>
+    <string name="error_same_focus">Start and end focus must be different.</string>
 </resources>
