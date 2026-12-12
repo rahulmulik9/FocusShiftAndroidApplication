@@ -29,4 +29,7 @@
     <string name="lens_state">Lens: %1$.2f diopters (%2$s) · %3$s</string>
     <string name="lens_moving">moving</string>
     <string name="lens_stationary">stationary</string>
+    <string name="open_stage5">Stage 5: Bracketing controls</string>
+    <string name="start_focus">Start: %1$s</string>
+    <string name="end_focus">End: %1$s</string>
 </resources>

@@ -14,6 +14,7 @@ import androidx.core.view.WindowInsetsCompat;
 import com.rahul.focusshift.stage2_check.Stage2CheckActivity;
 import com.rahul.focusshift.stage3_preview.Stage3PreviewActivity;
 import com.rahul.focusshift.stage4_manualfocus.Stage4ManualFocusActivity;
+import com.rahul.focusshift.stage5_controls.Stage5ControlsActivity;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -34,6 +35,7 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.stage2Button).setOnClickListener(v -> openScreen(Stage2CheckActivity.class));
         findViewById(R.id.stage3Button).setOnClickListener(v -> openScreen(Stage3PreviewActivity.class));
         findViewById(R.id.stage4Button).setOnClickListener(v -> openScreen(Stage4ManualFocusActivity.class));
+        findViewById(R.id.stage5Button).setOnClickListener(v -> openScreen(Stage5ControlsActivity.class));
     }
 
     // Step 3.1: Opens the given screen (used by all menu buttons)
