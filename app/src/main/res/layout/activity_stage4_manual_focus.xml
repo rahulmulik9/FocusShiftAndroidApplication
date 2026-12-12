@@ -28,12 +28,20 @@
             android:progress="1000" />
 
         <TextView
+            android:id="@+id/lensText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="#FFFFFF" />
+
+        <TextView
             android:id="@+id/infoText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:text="@string/preview_waiting"
             android:textColor="#FFFFFF" />
+
 
     </LinearLayout>
 

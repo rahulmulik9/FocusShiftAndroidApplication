@@ -9,6 +9,8 @@ import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CaptureRequest;
+import android.hardware.camera2.CaptureResult;
+import android.hardware.camera2.TotalCaptureResult;
 import android.hardware.camera2.params.OutputConfiguration;
 import android.hardware.camera2.params.SessionConfiguration;
 import android.hardware.camera2.params.StreamConfigurationMap;
@@ -67,6 +69,8 @@ public class Stage4ManualFocusActivity extends AppCompatActivity {
     private float minFocusDistance;   // closest focus in diopters (10.0 on the Edge 30), 0 = fixed focus
     private CaptureRequest.Builder previewRequestBuilder;   // the preview "order form", reused for every focus change
     private volatile float focusDiopters = 0f;              // current focus from the slider (0 = infinity)
+    private TextView lensText;
+    private String lastLensText = "";   // last lens text shown, to avoid updating the screen 30× per second
 
     // ===== Callbacks (Android calls these, we never call them ourselves) =====
 
@@ -94,6 +98,25 @@ public class Stage4ManualFocusActivity extends AppCompatActivity {
         public void onSurfaceTextureUpdated(@NonNull SurfaceTexture surface) { }
     };
 
+
+    // Step 4.5: Receives the "receipt" of every preview frame (runs on CameraThread, ~30 times per second)
+    private final CameraCaptureSession.CaptureCallback previewCaptureCallback = new CameraCaptureSession.CaptureCallback() {
+
+        // A frame finished: read where the lens really was and whether it was moving
+        @Override
+        public void onCaptureCompleted(@NonNull CameraCaptureSession session, @NonNull CaptureRequest request, @NonNull TotalCaptureResult result) {
+            Float lens = result.get(CaptureResult.LENS_FOCUS_DISTANCE);
+            Integer state = result.get(CaptureResult.LENS_STATE);
+            if (lens == null) return;
+            boolean moving = state != null && state == CaptureResult.LENS_STATE_MOVING;
+            String text = getString(R.string.lens_state, lens, dioptersToText(lens), getString(moving ? R.string.lens_moving : R.string.lens_stationary));
+            // Only touch the screen when the text actually changed
+            if (!text.equals(lastLensText)) {
+                lastLensText = text;
+                runOnUiThread(() -> lensText.setText(text));
+            }
+        }
+    };
     // Step 3.4: Reports what happened to the camera after openCamera (runs on CameraThread)
     private final CameraDevice.StateCallback cameraStateCallback = new CameraDevice.StateCallback() {
 
@@ -157,6 +180,7 @@ public class Stage4ManualFocusActivity extends AppCompatActivity {
         focusSeekBar.setOnSeekBarChangeListener(focusSliderListener);
         // Step 4.3: read how close this camera can focus
         minFocusDistance = readMinFocusDistance();
+        lensText = findViewById(R.id.lensText);
     }
 
     // Step 3.6: Starts the camera thread, and reopens the camera when coming back to the screen
@@ -278,7 +302,7 @@ public class Stage4ManualFocusActivity extends AppCompatActivity {
             previewRequestBuilder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
             // Step 4.4: start at the slider's current focus (also restores it after Home → back)
             previewRequestBuilder.set(CaptureRequest.LENS_FOCUS_DISTANCE, focusDiopters);
-            captureSession.setRepeatingRequest(previewRequestBuilder.build(), null, cameraHandler);
+            captureSession.setRepeatingRequest(previewRequestBuilder.build(), previewCaptureCallback, cameraHandler);
             showText(getString(R.string.focus_fixed, focusDiopters));
         } catch (CameraAccessException e) {
             showText(getString(R.string.preview_failed, e.getMessage()));
@@ -295,7 +319,7 @@ public class Stage4ManualFocusActivity extends AppCompatActivity {
             try {
                 previewRequestBuilder.set(CaptureRequest.LENS_FOCUS_DISTANCE, focusDiopters);
                 // Replaces the old repeating request; the lens moves from the next frame on
-                captureSession.setRepeatingRequest(previewRequestBuilder.build(), null, cameraHandler);
+                captureSession.setRepeatingRequest(previewRequestBuilder.build(), previewCaptureCallback, cameraHandler);
             } catch (CameraAccessException | IllegalStateException e) {
                 // IllegalStateException: the session was closed while this job was waiting
                 showText(getString(R.string.preview_failed, e.getMessage()));

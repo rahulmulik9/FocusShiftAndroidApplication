@@ -26,4 +26,7 @@
     <string name="slider_focus">Slider %1$d → %2$.2f diopters (%3$s)</string>
     <string name="distance_cm">%1$.0f cm</string>
     <string name="distance_infinity">infinity</string>
+    <string name="lens_state">Lens: %1$.2f diopters (%2$s) · %3$s</string>
+    <string name="lens_moving">moving</string>
+    <string name="lens_stationary">stationary</string>
 </resources>
