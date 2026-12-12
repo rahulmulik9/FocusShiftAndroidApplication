@@ -64,6 +64,8 @@ public class Stage4ManualFocusActivity extends AppCompatActivity {
 
     private SeekBar focusSeekBar;
 
+    private float minFocusDistance;   // closest focus in diopters (10.0 on the Edge 30), 0 = fixed focus
+
     // ===== Callbacks (Android calls these, we never call them ourselves) =====
 
     // Step 3.3b: Shows the permission popup and sends the answer to onCameraPermissionResult
@@ -151,6 +153,8 @@ public class Stage4ManualFocusActivity extends AppCompatActivity {
         // Step 4.1: find the focus slider and listen for changes
         focusSeekBar = findViewById(R.id.focusSeekBar);
         focusSeekBar.setOnSeekBarChangeListener(focusSliderListener);
+        // Step 4.3: read how close this camera can focus
+        minFocusDistance = readMinFocusDistance();
     }
 
     // Step 3.6: Starts the camera thread, and reopens the camera when coming back to the screen
@@ -336,9 +340,12 @@ public class Stage4ManualFocusActivity extends AppCompatActivity {
     private final SeekBar.OnSeekBarChangeListener focusSliderListener = new SeekBar.OnSeekBarChangeListener() {
 
         // The slider moved; for now just show its position
+        // Step 4.3: The slider moved; show its position as diopters and distance
         @Override
-        public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) { showText(getString(R.string.slider_position, progress, seekBar.getMax())); }
-
+        public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+            float diopters = sliderToDiopters(progress);
+            showText(getString(R.string.slider_focus, progress, diopters, dioptersToText(diopters)));
+        }
         // The user touched the slider (not needed)
         @Override
         public void onStartTrackingTouch(SeekBar seekBar) { }
@@ -347,4 +354,26 @@ public class Stage4ManualFocusActivity extends AppCompatActivity {
         @Override
         public void onStopTrackingTouch(SeekBar seekBar) { }
     };
+
+    // Step 4.3: Reads the closest focus distance of the camera in diopters (0 if fixed focus or unknown)
+    private float readMinFocusDistance() {
+        if (cameraId == null) return 0f;
+        try {
+            Float value = getSystemService(CameraManager.class).getCameraCharacteristics(cameraId).get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
+            return value != null ? value : 0f;
+        } catch (CameraAccessException e) {
+            return 0f;
+        }
+    }
+
+    // Step 4.3: Converts a slider position (0..max) into diopters (0 = infinity, max = closest focus)
+    private float sliderToDiopters(int progress) {
+        return progress / (float) focusSeekBar.getMax() * minFocusDistance;
+    }
+
+    // Step 4.3: Turns diopters into a readable distance, for example "20 cm" or "infinity"
+    private String dioptersToText(float diopters) {
+        if (diopters <= 0f) return getString(R.string.distance_infinity);
+        return getString(R.string.distance_cm, 100f / diopters);
+    }
 }

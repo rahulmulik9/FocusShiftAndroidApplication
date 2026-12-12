@@ -23,4 +23,7 @@
     <string name="open_stage4">Stage 4: Manual focus</string>
     <string name="slider_position">Slider: %1$d / %2$d</string>
     <string name="focus_fixed">Autofocus off. Focus: %1$.1f diopters</string>
+    <string name="slider_focus">Slider %1$d → %2$.2f diopters (%3$s)</string>
+    <string name="distance_cm">%1$.0f cm</string>
+    <string name="distance_infinity">infinity</string>
 </resources>
