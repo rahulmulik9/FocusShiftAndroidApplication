@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">FocusShift</string>
+    <string name="title_text">Focus Shift Camera</string>
 </resources>
