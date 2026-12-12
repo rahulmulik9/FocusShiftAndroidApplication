@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">FocusShift</string>
     <string name="title_text">Focus Shift Camera</string>
+    <string name="open_stage2">Stage 2: Camera check</string>
 </resources>
