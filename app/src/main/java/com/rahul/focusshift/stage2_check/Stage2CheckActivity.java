@@ -22,7 +22,7 @@ public class Stage2CheckActivity extends AppCompatActivity {
     private TextView infoText;
 
     // Step 2.4: shows the permission popup and sends the answer to onCameraPermissionResult
-    private final ActivityResultLauncher<String> cameraPermissionLauncher =registerForActivityResult(new ActivityResultContracts.RequestPermission(), this::onCameraPermissionResult);
+    private final ActivityResultLauncher<String> cameraPermissionLauncher = registerForActivityResult(new ActivityResultContracts.RequestPermission(), this::onCameraPermissionResult);
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
