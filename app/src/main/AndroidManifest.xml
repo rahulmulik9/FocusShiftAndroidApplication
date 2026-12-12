@@ -35,6 +35,10 @@
             android:name=".stage3_preview.Stage3PreviewActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".stage4_manualfocus.Stage4ManualFocusActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>
