@@ -1,0 +1,58 @@
+package com.rahul.focusshift.common;
+
+import android.graphics.SurfaceTexture;
+import android.hardware.camera2.CameraAccessException;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.params.StreamConfigurationMap;
+import android.util.Size;
+
+/**
+ * Read-only questions about the phone's cameras. Nothing here opens a camera.
+ */
+public final class CameraInfo {
+
+    // Only static methods, so no objects of this class are needed
+    private CameraInfo() { }
+
+    // Returns the ID of the first back-facing camera, or null if there is none
+    public static String findBackCameraId(CameraManager manager) {
+        try {
+            for (String id : manager.getCameraIdList()) {
+                Integer facing = manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING);
+                // The first back camera is treated as the main camera
+                if (facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) return id;
+            }
+        } catch (CameraAccessException e) {
+            // Camera service failed: fall through and return null
+        }
+        return null;
+    }
+
+    // Returns the closest focus distance in diopters (0 if fixed focus or unknown)
+    public static float minFocusDistance(CameraManager manager, String cameraId) {
+        if (cameraId == null) return 0f;
+        try {
+            Float value = manager.getCameraCharacteristics(cameraId).get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
+            return value != null ? value : 0f;
+        } catch (CameraAccessException e) {
+            return 0f;
+        }
+    }
+
+    // Returns the largest preview size the camera supports within maxWidth × maxHeight
+    public static Size choosePreviewSize(CameraManager manager, String cameraId, int maxWidth, int maxHeight) throws CameraAccessException {
+        StreamConfigurationMap map = manager.getCameraCharacteristics(cameraId).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+        // All sizes this camera can send to a TextureView
+        Size[] sizes = map.getOutputSizes(SurfaceTexture.class);
+        Size best = null;
+        for (Size s : sizes) {
+            boolean fits = s.getWidth() <= maxWidth && s.getHeight() <= maxHeight;
+            if (fits && (best == null || area(s) > area(best))) best = s;
+        }
+        return best != null ? best : sizes[0];
+    }
+
+    // Returns the number of pixels in a size
+    private static int area(Size s) { return s.getWidth() * s.getHeight(); }
+}

@@ -1,0 +1,242 @@
+package com.rahul.focusshift.stage4_manualfocus;
+
+import android.Manifest;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.graphics.SurfaceTexture;
+import android.hardware.camera2.CameraAccessException;
+import android.hardware.camera2.CameraCaptureSession;
+import android.hardware.camera2.CameraDevice;
+import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CaptureRequest;
+import android.hardware.camera2.CaptureResult;
+import android.hardware.camera2.TotalCaptureResult;
+import android.hardware.camera2.params.OutputConfiguration;
+import android.hardware.camera2.params.SessionConfiguration;
+import android.os.Handler;
+import android.util.Size;
+import android.view.Surface;
+
+import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
+
+import com.rahul.focusshift.R;
+import com.rahul.focusshift.common.CameraInfo;
+
+import java.util.Collections;
+
+/**
+ * All Camera2 work for Stage 4: open the camera, show the preview, set manual focus, close.
+ *
+ * The screen only calls open(), setFocus() and close(), and gets reports back through Listener.
+ * Chain: open → onOpened → createPreviewSession → onConfigured → startPreview → frames + lens reports.
+ */
+public class CameraController {
+
+    // How the controller reports back to the screen (both methods are called on CameraThread)
+    public interface Listener {
+        // A status or error message to show
+        void onStatus(String message);
+
+        // Where the lens really is and whether it is moving (only called when something changed)
+        void onLensUpdate(float diopters, boolean moving);
+    }
+
+    private static final int MAX_PREVIEW_WIDTH = 1920;
+    private static final int MAX_PREVIEW_HEIGHT = 1080;
+
+    private final Context context;
+    private final Listener listener;
+    private final CameraManager manager;
+
+    // Given to us in open()
+    private String cameraId;
+    private SurfaceTexture texture;
+    private Handler handler;
+
+    // Handed to us by Android in callbacks
+    private CameraDevice cameraDevice;
+    private CameraCaptureSession captureSession;
+
+    // Created by us
+    private Size previewSize;
+    private Surface previewSurface;
+    private CaptureRequest.Builder previewRequestBuilder;   // the preview "order form", reused for every focus change
+    private volatile float focusDiopters = 0f;              // focus to use (0 = infinity), set from the main thread
+
+    // Last lens values reported, so the screen is only told about changes
+    private float lastLensDiopters = -1f;
+    private boolean lastLensMoving;
+
+    // ===== Callbacks (Android calls these on CameraThread) =====
+
+    // Reports what happened to the camera after openCamera
+    private final CameraDevice.StateCallback cameraStateCallback = new CameraDevice.StateCallback() {
+
+        // The camera is open, so connect it to the preview surface
+        @Override
+        public void onOpened(@NonNull CameraDevice camera) {
+            cameraDevice = camera;
+            createPreviewSession();
+        }
+
+        // Another app took the camera, so release it
+        @Override
+        public void onDisconnected(@NonNull CameraDevice camera) {
+            releaseCamera(camera);
+            report(R.string.camera_disconnected);
+        }
+
+        // The camera failed, so release it and show the error code
+        @Override
+        public void onError(@NonNull CameraDevice camera, int error) {
+            releaseCamera(camera);
+            report(R.string.camera_error, error);
+        }
+    };
+
+    // Reports whether the capture session could be set up
+    private final CameraCaptureSession.StateCallback sessionStateCallback = new CameraCaptureSession.StateCallback() {
+
+        // The session is ready, so start sending frames to the preview
+        @Override
+        public void onConfigured(@NonNull CameraCaptureSession session) {
+            captureSession = session;
+            startPreview();
+        }
+
+        // The camera could not use the outputs we gave it
+        @Override
+        public void onConfigureFailed(@NonNull CameraCaptureSession session) { report(R.string.session_failed, "configuration failed"); }
+    };
+
+    // Receives the "receipt" of every preview frame (~30 times per second)
+    private final CameraCaptureSession.CaptureCallback previewCaptureCallback = new CameraCaptureSession.CaptureCallback() {
+
+        // A frame finished: pass on where the lens really was
+        @Override
+        public void onCaptureCompleted(@NonNull CameraCaptureSession session, @NonNull CaptureRequest request, @NonNull TotalCaptureResult result) { reportLens(result); }
+    };
+
+    // ===== Public API (called by the screen on the main thread) =====
+
+    // Stores what the controller needs; the camera itself is opened later with open()
+    public CameraController(Context context, Listener listener) {
+        this.context = context;
+        this.listener = listener;
+        this.manager = context.getSystemService(CameraManager.class);
+    }
+
+    // Opens the camera and shows its preview on the given surface; results come back on the given thread
+    public void open(String cameraId, SurfaceTexture texture, Handler handler) {
+        if (cameraId == null) { report(R.string.no_back_camera); return; }
+        // Written out here so Android Studio sees the permission check right before openCamera
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            report(R.string.camera_permission_denied);
+            return;
+        }
+        this.cameraId = cameraId;
+        this.texture = texture;
+        this.handler = handler;
+        try {
+            // handler makes the callbacks run on CameraThread
+            manager.openCamera(cameraId, cameraStateCallback, handler);
+        } catch (CameraAccessException e) {
+            report(R.string.camera_open_failed, e.getMessage());
+        }
+    }
+
+    // Moves the lens to the given focus in diopters (0 = infinity); safe to call before open()
+    public void setFocus(float diopters) {
+        focusDiopters = diopters;
+        if (handler == null) return;
+        // Run on CameraThread, like every other camera call
+        handler.post(this::applyFocus);
+    }
+
+    // Releases the session, the camera and the preview surface (in that order)
+    public void close() {
+        previewRequestBuilder = null;
+        if (captureSession != null) { captureSession.close(); captureSession = null; }
+        if (cameraDevice != null) releaseCamera(cameraDevice);
+        // A new Surface is created each time the camera opens, so free the old one
+        if (previewSurface != null) { previewSurface.release(); previewSurface = null; }
+        handler = null;
+        lastLensDiopters = -1f;
+    }
+
+    // ===== The chain (runs on CameraThread) =====
+
+    // Connects the open camera to the preview surface by creating a capture session
+    private void createPreviewSession() {
+        try {
+            previewSize = CameraInfo.choosePreviewSize(manager, cameraId, MAX_PREVIEW_WIDTH, MAX_PREVIEW_HEIGHT);
+            // The TextureView's buffer must match the camera's frame size
+            texture.setDefaultBufferSize(previewSize.getWidth(), previewSize.getHeight());
+            // The camera writes frames into a Surface, not directly into the TextureView
+            previewSurface = new Surface(texture);
+
+            SessionConfiguration config = new SessionConfiguration(
+                    SessionConfiguration.SESSION_REGULAR,                                   // normal session
+                    Collections.singletonList(new OutputConfiguration(previewSurface)),    // WHAT: all outputs
+                    handler::post,                                                          // WHICH THREAD: CameraThread
+                    sessionStateCallback);                                                  // WHO gets the result
+            cameraDevice.createCaptureSession(config);
+        } catch (CameraAccessException e) {
+            report(R.string.session_failed, e.getMessage());
+        }
+    }
+
+    // Sends preview frames to the surface, again and again, with autofocus off and our focus
+    private void startPreview() {
+        try {
+            previewRequestBuilder = cameraDevice.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+            previewRequestBuilder.addTarget(previewSurface);
+            // Autofocus off, so the lens stays where we put it
+            previewRequestBuilder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
+            previewRequestBuilder.set(CaptureRequest.LENS_FOCUS_DISTANCE, focusDiopters);
+            captureSession.setRepeatingRequest(previewRequestBuilder.build(), previewCaptureCallback, handler);
+            report(R.string.focus_fixed, focusDiopters);
+        } catch (CameraAccessException e) {
+            report(R.string.preview_failed, e.getMessage());
+        }
+    }
+
+    // Sends the current focus to the camera by replacing the repeating request
+    private void applyFocus() {
+        // Preview not running yet, or already closed: nothing to update
+        if (captureSession == null || previewRequestBuilder == null) return;
+        try {
+            previewRequestBuilder.set(CaptureRequest.LENS_FOCUS_DISTANCE, focusDiopters);
+            // Replaces the old repeating request; the lens moves from the next frame on
+            captureSession.setRepeatingRequest(previewRequestBuilder.build(), previewCaptureCallback, handler);
+        } catch (CameraAccessException | IllegalStateException e) {
+            // IllegalStateException: the session was closed while this job was waiting
+            report(R.string.preview_failed, e.getMessage());
+        }
+    }
+
+    // Reads where the lens was for one frame and reports it, but only when something changed
+    private void reportLens(TotalCaptureResult result) {
+        Float lens = result.get(CaptureResult.LENS_FOCUS_DISTANCE);
+        Integer state = result.get(CaptureResult.LENS_STATE);
+        if (lens == null) return;
+        boolean moving = state != null && state == CaptureResult.LENS_STATE_MOVING;
+        // ~30 results per second: skip the ones that look the same as the last report
+        if (Math.abs(lens - lastLensDiopters) < 0.01f && moving == lastLensMoving) return;
+        lastLensDiopters = lens;
+        lastLensMoving = moving;
+        listener.onLensUpdate(lens, moving);
+    }
+
+    // ===== Helpers =====
+
+    // Closes the given camera and forgets our handle to it
+    private void releaseCamera(CameraDevice camera) {
+        camera.close();
+        cameraDevice = null;
+    }
+
+    // Sends a text from strings.xml to the screen
+    private void report(int stringId, Object... args) { listener.onStatus(context.getString(stringId, args)); }
+}
