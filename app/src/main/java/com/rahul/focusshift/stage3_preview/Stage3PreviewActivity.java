@@ -1,6 +1,9 @@
 package com.rahul.focusshift.stage3_preview;
 
 import android.graphics.SurfaceTexture;
+import android.hardware.camera2.CameraAccessException;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
 import android.os.Bundle;
 import android.view.TextureView;
 import android.widget.TextView;
@@ -18,6 +21,7 @@ public class Stage3PreviewActivity extends AppCompatActivity {
 
     private TextureView previewView;
     private TextView infoText;
+    private String cameraId;
     // Step 3.2: Android calls these methods when the preview surface changes state
     private final TextureView.SurfaceTextureListener surfaceListener =
             new TextureView.SurfaceTextureListener() {
@@ -25,7 +29,7 @@ public class Stage3PreviewActivity extends AppCompatActivity {
                 // The surface is ready; the camera can draw into it from now on
                 @Override
                 public void onSurfaceTextureAvailable(@NonNull SurfaceTexture surface, int width, int height) {
-                    infoText.setText(getString(R.string.surface_ready, width, height));
+                    infoText.setText(getString(R.string.surface_ready, width, height, cameraId));
                 }
 
                 // The preview area changed size (for example, after rotation)
@@ -59,5 +63,24 @@ public class Stage3PreviewActivity extends AppCompatActivity {
         infoText = findViewById(R.id.infoText);
         previewView = findViewById(R.id.previewView);
         previewView.setSurfaceTextureListener(surfaceListener);
+        cameraId = findBackCameraId();
+    }
+
+    // Step 3.3: Returns the ID of the first back-facing camera, or null if there is none
+    private String findBackCameraId() {
+        CameraManager manager = getSystemService(CameraManager.class);
+        try {
+            for (String id : manager.getCameraIdList()) {
+                CameraCharacteristics chars = manager.getCameraCharacteristics(id);
+                Integer facing = chars.get(CameraCharacteristics.LENS_FACING);
+                // The first back camera is treated as the main camera
+                if (facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) {
+                    return id;
+                }
+            }
+        } catch (CameraAccessException e) {
+            // If the camera service fails, we fall through and return null below
+        }
+        return null;
     }
 }
