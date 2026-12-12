@@ -204,7 +204,7 @@ public class Stage3PreviewActivity extends AppCompatActivity {
         }
     }
 
-    // Step 3.5a: Releases the session and the camera so other apps can use the camera
+    // Step 3.6: Releases the session, the camera and the preview surface
     private void closeCamera() {
         if (captureSession != null) {
             captureSession.close();
@@ -213,6 +213,11 @@ public class Stage3PreviewActivity extends AppCompatActivity {
         if (cameraDevice != null) {
             cameraDevice.close();
             cameraDevice = null;
+        }
+        // A new Surface is created each time the camera opens, so free the old one
+        if (previewSurface != null) {
+            previewSurface.release();
+            previewSurface = null;
         }
     }
 
@@ -280,6 +285,11 @@ public class Stage3PreviewActivity extends AppCompatActivity {
     protected void onStart() {
         super.onStart();
         startCameraThread();
+        // When coming back, the surface still exists and Android won't call
+        // onSurfaceTextureAvailable again, so we start the chain ourselves
+        if (previewView.isAvailable()) {
+            requestCameraIfNeeded();
+        }
     }
 
     // Step 3.4: Releases the camera and stops the camera thread when the screen is hidden
