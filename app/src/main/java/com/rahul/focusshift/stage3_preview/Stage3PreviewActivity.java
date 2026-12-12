@@ -8,6 +8,7 @@ import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.params.OutputConfiguration;
 import android.hardware.camera2.params.SessionConfiguration;
 import android.hardware.camera2.params.StreamConfigurationMap;
@@ -115,7 +116,7 @@ public class Stage3PreviewActivity extends AppCompatActivity {
                 @Override
                 public void onConfigured(@NonNull CameraCaptureSession session) {
                     captureSession = session;
-                    showText(getString(R.string.session_ready, previewSize.getWidth(), previewSize.getHeight()));
+                    startPreview();
                 }
 
                 // The camera could not use the outputs we gave it
@@ -259,7 +260,21 @@ public class Stage3PreviewActivity extends AppCompatActivity {
         }
     }
 
-
+    // Step 3.5b: Asks the camera to send preview frames to the surface, again and again
+    private void startPreview() {
+        try {
+            // A request is an "order form" of settings; the preview template has good defaults
+            CaptureRequest.Builder builder = cameraDevice.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+            // Send the frames to our preview surface
+            builder.addTarget(previewSurface);
+            // Repeat this request for every frame until we stop it (no per-frame callback needed yet)
+            captureSession.setRepeatingRequest(builder.build(), null, cameraHandler);
+            showText(getString(R.string.preview_running,
+                    previewSize.getWidth(), previewSize.getHeight()));
+        } catch (CameraAccessException e) {
+            showText(getString(R.string.preview_failed, e.getMessage()));
+        }
+    }
     //============ Step to run camera on separate thread
     // Step 3.3c: Starts the camera thread whenever the screen becomes visible
     @Override
