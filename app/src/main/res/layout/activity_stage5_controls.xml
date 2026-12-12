@@ -94,7 +94,15 @@
 
         </LinearLayout>
 
-        <!-- Status messages from the camera -->
+        <!-- Step 5.4 – Capture button (shows the plan for now; takes photos from Stage 6) -->
+        <Button
+            android:id="@+id/captureButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/capture" />
+
+        <!-- Status messages from the camera and the capture plan -->
         <TextView
             android:id="@+id/infoText"
             android:layout_width="match_parent"

@@ -27,6 +27,7 @@ import com.rahul.focusshift.stage4_manualfocus.CameraController;
  * Flow: surface ready → permission OK → camera.open(...) → live preview with manual focus.
  * Start or end slider moves → lens moves there, so the user sees that focus point.
  * Frames slider sets how many photos the bracketing will take.
+ * Capture button shows the bracketing plan (taking photos comes in Stage 6).
  * Leaving the screen → camera.close().
  */
 public class Stage5ControlsActivity extends AppCompatActivity implements CameraController.Listener {
@@ -95,6 +96,8 @@ public class Stage5ControlsActivity extends AppCompatActivity implements CameraC
         startSeekBar.setOnSeekBarChangeListener(new SeekBarChangeAdapter(this::onStartSliderMoved));
         endSeekBar.setOnSeekBarChangeListener(new SeekBarChangeAdapter(this::onEndSliderMoved));
         framesSeekBar.setOnSeekBarChangeListener(new SeekBarChangeAdapter(this::onFramesSliderMoved));
+        // Step 5.4: the capture button
+        findViewById(R.id.captureButton).setOnClickListener(v -> onCaptureClicked());
     }
 
     // Starts the camera thread, and reopens the camera when coming back to the screen
@@ -140,6 +143,13 @@ public class Stage5ControlsActivity extends AppCompatActivity implements CameraC
     private void onFramesSliderMoved(int count) {
         frameCount = count;
         framesLabel.setText(getString(R.string.frames_count, frameCount));
+    }
+
+    // Step 5.4: The capture button was tapped: show what the bracketing will do (taking photos comes in Stage 6)
+    private void onCaptureClicked() {
+        // Focus steps are evenly spaced in diopters: frameCount photos means frameCount - 1 gaps
+        float step = (endDiopters - startDiopters) / (frameCount - 1);
+        showText(getString(R.string.capture_plan, frameCount, dioptersToText(startDiopters), dioptersToText(endDiopters), Math.abs(step)));
     }
 
     // ===== Reports from CameraController (called on CameraThread) =====
