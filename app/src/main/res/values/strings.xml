@@ -5,4 +5,6 @@
     <string name="check_camera">Check camera</string>
     <string name="info_placeholder">Tap the button to check the camera.</string>
     <string name="button_works">Button works!</string>
+    <string name="camera_permission_granted">Camera permission granted.</string>
+    <string name="camera_permission_denied">Camera permission denied. The app cannot check the camera.</string>
 </resources>
