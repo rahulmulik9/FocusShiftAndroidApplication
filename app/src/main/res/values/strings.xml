@@ -8,4 +8,6 @@
     <string name="camera_permission_granted">Camera permission granted.</string>
     <string name="camera_permission_denied">Camera permission denied. The app cannot check the camera.</string>
     <string name="no_back_camera">No back camera found.</string>
+    <string name="open_stage3">Stage 3: Live preview</string>
+    <string name="preview_waiting">Waiting for preview…</string>
 </resources>

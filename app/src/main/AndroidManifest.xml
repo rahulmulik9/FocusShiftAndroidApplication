@@ -31,6 +31,10 @@
             android:name=".stage2_check.Stage2CheckActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".stage3_preview.Stage3PreviewActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>
