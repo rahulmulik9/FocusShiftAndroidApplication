@@ -7,6 +7,8 @@ import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.HandlerThread;
 import android.view.TextureView;
 import android.widget.TextView;
 
@@ -30,6 +32,9 @@ public class Stage3PreviewActivity extends AppCompatActivity {
 
     // Step 3.3b: shows the permission popup and sends the answer to onCameraPermissionResult
     private final ActivityResultLauncher<String> cameraPermissionLauncher = registerForActivityResult(new ActivityResultContracts.RequestPermission(), this::onCameraPermissionResult);
+
+    private HandlerThread cameraThread;
+    private Handler cameraHandler;
 
     // Step 3.2: Android calls these methods when the preview surface changes state
     private final TextureView.SurfaceTextureListener surfaceListener =
@@ -111,8 +116,50 @@ public class Stage3PreviewActivity extends AppCompatActivity {
         }
     }
 
-    // Step 3.3b: Runs when the camera may be used (Step 3.4 opens the camera here)
+    // Step 3.3c: Runs a test job on the camera thread (Step 3.4 opens the camera here)
     private void onCameraPermissionGranted() {
-        infoText.setText(getString(R.string.ready_to_open, cameraId));
+        cameraHandler.post(() -> {
+            // This part runs on the camera thread
+            String threadName = Thread.currentThread().getName();
+            // Views may only be changed on the main thread, so switch back
+            runOnUiThread(() -> infoText.setText(getString(R.string.ready_on_thread, cameraId, threadName)));
+        });
+    }
+
+
+    // Step 3.3c: Starts the camera thread whenever the screen becomes visible
+    @Override
+    protected void onStart() {
+        super.onStart();
+        startCameraThread();
+    }
+
+    // Step 3.3c: Stops the camera thread when the screen is hidden
+    @Override
+    protected void onStop() {
+        stopCameraThread();
+        super.onStop();
+    }
+
+    // Step 3.3c: Creates a background thread with a job queue for camera work
+    private void startCameraThread() {
+        cameraThread = new HandlerThread("CameraThread");
+        cameraThread.start();
+        // The Handler is how we send jobs to that thread's queue
+        cameraHandler = new Handler(cameraThread.getLooper());
+    }
+
+    // Step 3.3c: Lets queued jobs finish, then stops the camera thread
+    private void stopCameraThread() {
+        if (cameraThread == null) return;
+        cameraThread.quitSafely();
+        try {
+            // Wait until the thread has really finished
+            cameraThread.join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        cameraThread = null;
+        cameraHandler = null;
     }
 }

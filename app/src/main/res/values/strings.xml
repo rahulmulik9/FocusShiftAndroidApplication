@@ -11,5 +11,5 @@
     <string name="open_stage3">Stage 3: Live preview</string>
     <string name="preview_waiting">Waiting for preview…</string>
     <string name="surface_ready">Preview surface ready: %1$d × %2$d\nCamera ID: %3$s</string>
-    <string name="ready_to_open">Permission OK. Ready to open camera %1$s.</string>
+    <string name="ready_on_thread">Ready to open camera %1$s.\nRunning on: %2$s</string>
 </resources>
