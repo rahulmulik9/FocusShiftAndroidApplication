@@ -26,6 +26,7 @@ import com.rahul.focusshift.stage4_manualfocus.CameraController;
  *
  * Flow: surface ready → permission OK → camera.open(...) → live preview with manual focus.
  * Start or end slider moves → lens moves there, so the user sees that focus point.
+ * Frames slider sets how many photos the bracketing will take.
  * Leaving the screen → camera.close().
  */
 public class Stage5ControlsActivity extends AppCompatActivity implements CameraController.Listener {
@@ -38,6 +39,8 @@ public class Stage5ControlsActivity extends AppCompatActivity implements CameraC
     private SeekBar startSeekBar;
     private TextView endLabel;
     private SeekBar endSeekBar;
+    private TextView framesLabel;
+    private SeekBar framesSeekBar;
 
     // Camera
     private String cameraId;
@@ -47,6 +50,7 @@ public class Stage5ControlsActivity extends AppCompatActivity implements CameraC
     // Bracketing settings
     private float startDiopters;      // start (nearest) focus for bracketing, in diopters
     private float endDiopters;        // end (farthest) focus for bracketing, in diopters
+    private int frameCount;           // how many photos to take between start and end (2..50)
 
     // Helpers (CameraPermission must be a field: it registers the popup before the screen starts)
     private final CameraThread cameraThread = new CameraThread();
@@ -73,6 +77,8 @@ public class Stage5ControlsActivity extends AppCompatActivity implements CameraC
         startSeekBar = findViewById(R.id.startSeekBar);
         endLabel = findViewById(R.id.endLabel);
         endSeekBar = findViewById(R.id.endSeekBar);
+        framesLabel = findViewById(R.id.framesLabel);
+        framesSeekBar = findViewById(R.id.framesSeekBar);
 
         CameraManager manager = getSystemService(CameraManager.class);
         cameraId = CameraInfo.findBackCameraId(manager);
@@ -82,10 +88,13 @@ public class Stage5ControlsActivity extends AppCompatActivity implements CameraC
         // Step 5.2: set up both labels; end first, so the lens ends up at the start focus
         onEndSliderMoved(endSeekBar.getProgress());
         onStartSliderMoved(startSeekBar.getProgress());
+        // Step 5.3: set up the frame count label
+        onFramesSliderMoved(framesSeekBar.getProgress());
 
         previewView.setSurfaceTextureListener(new SurfaceReadyListener(cameraPermission::request));
         startSeekBar.setOnSeekBarChangeListener(new SeekBarChangeAdapter(this::onStartSliderMoved));
         endSeekBar.setOnSeekBarChangeListener(new SeekBarChangeAdapter(this::onEndSliderMoved));
+        framesSeekBar.setOnSeekBarChangeListener(new SeekBarChangeAdapter(this::onFramesSliderMoved));
     }
 
     // Starts the camera thread, and reopens the camera when coming back to the screen
@@ -125,6 +134,12 @@ public class Stage5ControlsActivity extends AppCompatActivity implements CameraC
         endDiopters = sliderToDiopters(progress);
         endLabel.setText(getString(R.string.end_focus, dioptersToText(endDiopters)));
         camera.setFocus(endDiopters);
+    }
+
+    // Step 5.3: The frames slider moved: remember how many photos to take (the lens does not move)
+    private void onFramesSliderMoved(int count) {
+        frameCount = count;
+        framesLabel.setText(getString(R.string.frames_count, frameCount));
     }
 
     // ===== Reports from CameraController (called on CameraThread) =====
