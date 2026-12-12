@@ -18,6 +18,7 @@ import android.os.HandlerThread;
 import android.util.Size;
 import android.view.Surface;
 import android.view.TextureView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -60,6 +61,8 @@ public class Stage4ManualFocusActivity extends AppCompatActivity {
     // Background thread for camera work
     private HandlerThread cameraThread;
     private Handler cameraHandler;
+
+    private SeekBar focusSeekBar;
 
     // ===== Callbacks (Android calls these, we never call them ourselves) =====
 
@@ -145,6 +148,9 @@ public class Stage4ManualFocusActivity extends AppCompatActivity {
         previewView = findViewById(R.id.previewView);
         previewView.setSurfaceTextureListener(surfaceListener);
         cameraId = findBackCameraId();
+        // Step 4.1: find the focus slider and listen for changes
+        focusSeekBar = findViewById(R.id.focusSeekBar);
+        focusSeekBar.setOnSeekBarChangeListener(focusSliderListener);
     }
 
     // Step 3.6: Starts the camera thread, and reopens the camera when coming back to the screen
@@ -321,4 +327,20 @@ public class Stage4ManualFocusActivity extends AppCompatActivity {
     private static int area(Size s) {
         return s.getWidth() * s.getHeight();
     }
+
+    // Step 4.1: Reports when the focus slider moves
+    private final SeekBar.OnSeekBarChangeListener focusSliderListener = new SeekBar.OnSeekBarChangeListener() {
+
+        // The slider moved; for now just show its position
+        @Override
+        public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) { showText(getString(R.string.slider_position, progress, seekBar.getMax())); }
+
+        // The user touched the slider (not needed)
+        @Override
+        public void onStartTrackingTouch(SeekBar seekBar) { }
+
+        // The user let go of the slider (not needed)
+        @Override
+        public void onStopTrackingTouch(SeekBar seekBar) { }
+    };
 }
