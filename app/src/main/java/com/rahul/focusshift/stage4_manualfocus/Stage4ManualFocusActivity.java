@@ -1,8 +1,30 @@
 package com.rahul.focusshift.stage4_manualfocus;
 
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.graphics.SurfaceTexture;
+import android.hardware.camera2.CameraAccessException;
+import android.hardware.camera2.CameraCaptureSession;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraDevice;
+import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CaptureRequest;
+import android.hardware.camera2.params.OutputConfiguration;
+import android.hardware.camera2.params.SessionConfiguration;
+import android.hardware.camera2.params.StreamConfigurationMap;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.util.Size;
+import android.view.Surface;
+import android.view.TextureView;
+import android.widget.TextView;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -10,8 +32,104 @@ import androidx.core.view.WindowInsetsCompat;
 
 import com.rahul.focusshift.R;
 
+import java.util.Collections;
+
+/**
+ * Stage 4 – Manual focus test (starts as a copy of Stage 3).
+ *
+ * Step labels "Step 3.x" show where the code came from; Stage 4 steps are labelled "Step 4.x".
+ *
+ * Flow: surface ready → permission OK → open camera → create session → repeating request → live image.
+ * Leaving the screen closes everything; coming back starts the chain again.
+ */
 public class Stage4ManualFocusActivity extends AppCompatActivity {
 
+    // ===== Fields =====
+
+    // Views
+    private TextureView previewView;
+    private TextView infoText;
+
+    // Camera (cameraDevice and captureSession are handed to us by Android in callbacks)
+    private String cameraId;
+    private CameraDevice cameraDevice;
+    private CameraCaptureSession captureSession;
+    private Size previewSize;
+    private Surface previewSurface;
+
+    // Background thread for camera work
+    private HandlerThread cameraThread;
+    private Handler cameraHandler;
+
+    // ===== Callbacks (Android calls these, we never call them ourselves) =====
+
+    // Step 3.3b: Shows the permission popup and sends the answer to onCameraPermissionResult
+    private final ActivityResultLauncher<String> cameraPermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), this::onCameraPermissionResult);
+
+    // Step 3.2: Reports when the TextureView's surface is ready, resized or destroyed
+    private final TextureView.SurfaceTextureListener surfaceListener = new TextureView.SurfaceTextureListener() {
+
+        // The surface is ready, so the camera chain can start
+        @Override
+        public void onSurfaceTextureAvailable(@NonNull SurfaceTexture surface, int width, int height) { requestCameraIfNeeded(); }
+
+        // The preview area changed size (not needed yet)
+        @Override
+        public void onSurfaceTextureSizeChanged(@NonNull SurfaceTexture surface, int width, int height) { }
+
+        // The surface is about to be destroyed; true lets Android release it
+        @Override
+        public boolean onSurfaceTextureDestroyed(@NonNull SurfaceTexture surface) { return true; }
+
+        // A new frame was drawn (not needed)
+        @Override
+        public void onSurfaceTextureUpdated(@NonNull SurfaceTexture surface) { }
+    };
+
+    // Step 3.4: Reports what happened to the camera after openCamera (runs on CameraThread)
+    private final CameraDevice.StateCallback cameraStateCallback = new CameraDevice.StateCallback() {
+
+        // The camera is open, so connect it to the preview surface
+        @Override
+        public void onOpened(@NonNull CameraDevice camera) {
+            cameraDevice = camera;
+            createPreviewSession();
+        }
+
+        // Another app took the camera, so release it
+        @Override
+        public void onDisconnected(@NonNull CameraDevice camera) {
+            releaseCamera(camera);
+            showText(getString(R.string.camera_disconnected));
+        }
+
+        // The camera failed, so release it and show the error code
+        @Override
+        public void onError(@NonNull CameraDevice camera, int error) {
+            releaseCamera(camera);
+            showText(getString(R.string.camera_error, error));
+        }
+    };
+
+    // Step 3.5a: Reports whether the capture session could be set up (runs on CameraThread)
+    private final CameraCaptureSession.StateCallback sessionStateCallback = new CameraCaptureSession.StateCallback() {
+
+        // The session is ready, so start sending frames to the preview
+        @Override
+        public void onConfigured(@NonNull CameraCaptureSession session) {
+            captureSession = session;
+            startPreview();
+        }
+
+        // The camera could not use the outputs we gave it
+        @Override
+        public void onConfigureFailed(@NonNull CameraCaptureSession session) { showText(getString(R.string.session_failed, "configuration failed")); }
+    };
+
+    // ===== Lifecycle =====
+
+    // Step 3.2: Builds the screen, finds the views and waits for the preview surface
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -22,5 +140,185 @@ public class Stage4ManualFocusActivity extends AppCompatActivity {
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
             return insets;
         });
+
+        infoText = findViewById(R.id.infoText);
+        previewView = findViewById(R.id.previewView);
+        previewView.setSurfaceTextureListener(surfaceListener);
+        cameraId = findBackCameraId();
+    }
+
+    // Step 3.6: Starts the camera thread, and reopens the camera when coming back to the screen
+    @Override
+    protected void onStart() {
+        super.onStart();
+        startCameraThread();
+        // Coming back: the surface still exists and onSurfaceTextureAvailable won't fire again
+        if (previewView.isAvailable()) requestCameraIfNeeded();
+    }
+
+    // Step 3.4: Releases the camera, then stops its thread, when the screen is hidden
+    @Override
+    protected void onStop() {
+        closeCamera();
+        stopCameraThread();
+        super.onStop();
+    }
+
+    // ===== Step 1 of the chain: permission =====
+
+    // Step 3.3b: Opens the camera if permission is granted, otherwise shows the popup
+    private void requestCameraIfNeeded() {
+        if (hasCameraPermission()) openCamera();
+        else cameraPermissionLauncher.launch(Manifest.permission.CAMERA);
+    }
+
+    // Step 3.3b: Receives the user's answer from the permission popup
+    private void onCameraPermissionResult(boolean granted) {
+        if (granted) openCamera();
+        else showText(getString(R.string.camera_permission_denied));
+    }
+
+    // Step 3.3b: Returns true if the app may use the camera right now
+    private boolean hasCameraPermission() {
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    // ===== Step 2 of the chain: open the camera =====
+
+    // Step 3.3: Returns the ID of the first back-facing camera, or null if there is none
+    private String findBackCameraId() {
+        CameraManager manager = getSystemService(CameraManager.class);
+        try {
+            for (String id : manager.getCameraIdList()) {
+                Integer facing = manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING);
+                // The first back camera is treated as the main camera
+                if (facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) return id;
+            }
+        } catch (CameraAccessException e) {
+            // Camera service failed: fall through and return null
+        }
+        return null;
+    }
+
+    // Step 3.4: Asks Android to open the camera; the result arrives in cameraStateCallback
+    private void openCamera() {
+        if (cameraId == null) { showText(getString(R.string.no_back_camera)); return; }
+        // Written out here (not via hasCameraPermission) so Android Studio sees the check
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            showText(getString(R.string.camera_permission_denied));
+            return;
+        }
+        try {
+            // cameraHandler makes the callbacks run on CameraThread
+            getSystemService(CameraManager.class).openCamera(cameraId, cameraStateCallback, cameraHandler);
+        } catch (CameraAccessException e) {
+            showText(getString(R.string.camera_open_failed, e.getMessage()));
+        }
+    }
+
+    // ===== Step 3 of the chain: connect the camera to the screen =====
+
+    // Step 3.5a: Picks the largest preview size the camera supports, up to 1920 × 1080
+    private Size choosePreviewSize() throws CameraAccessException {
+        CameraCharacteristics chars = getSystemService(CameraManager.class).getCameraCharacteristics(cameraId);
+        StreamConfigurationMap map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+        // All sizes this camera can send to a TextureView
+        Size[] sizes = map.getOutputSizes(SurfaceTexture.class);
+        Size best = null;
+        for (Size s : sizes) {
+            // Larger than Full HD is not needed for a preview
+            boolean fits = s.getWidth() <= 1920 && s.getHeight() <= 1080;
+            if (fits && (best == null || area(s) > area(best))) best = s;
+        }
+        return best != null ? best : sizes[0];
+    }
+
+    // Step 3.5a: Connects the open camera to the preview surface by creating a capture session
+    private void createPreviewSession() {
+        try {
+            previewSize = choosePreviewSize();
+            SurfaceTexture texture = previewView.getSurfaceTexture();
+            // The TextureView's buffer must match the camera's frame size
+            texture.setDefaultBufferSize(previewSize.getWidth(), previewSize.getHeight());
+            // The camera writes frames into a Surface, not directly into the TextureView
+            previewSurface = new Surface(texture);
+
+            SessionConfiguration config = new SessionConfiguration(
+                    SessionConfiguration.SESSION_REGULAR,                                   // normal session
+                    Collections.singletonList(new OutputConfiguration(previewSurface)),    // WHAT: all outputs
+                    cameraHandler::post,                                                    // WHICH THREAD: CameraThread
+                    sessionStateCallback);                                                  // WHO gets the result
+            cameraDevice.createCaptureSession(config);
+        } catch (CameraAccessException e) {
+            showText(getString(R.string.session_failed, e.getMessage()));
+        }
+    }
+
+    // ===== Step 4 of the chain: send frames continuously =====
+
+    // Step 3.5b: Asks the camera to send preview frames to the surface, again and again
+    private void startPreview() {
+        try {
+            // A request is an "order form" of settings; the preview template includes continuous autofocus
+            CaptureRequest.Builder builder = cameraDevice.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+            builder.addTarget(previewSurface);
+            // Repeat this request for every frame until it is stopped (no per-frame callback needed)
+            captureSession.setRepeatingRequest(builder.build(), null, cameraHandler);
+            showText(getString(R.string.preview_running, previewSize.getWidth(), previewSize.getHeight()));
+        } catch (CameraAccessException e) {
+            showText(getString(R.string.preview_failed, e.getMessage()));
+        }
+    }
+
+    // ===== Cleanup =====
+
+    // Step 3.6: Releases the session, the camera and the preview surface (in that order)
+    private void closeCamera() {
+        if (captureSession != null) { captureSession.close(); captureSession = null; }
+        if (cameraDevice != null) releaseCamera(cameraDevice);
+        // A new Surface is created each time the camera opens, so free the old one
+        if (previewSurface != null) { previewSurface.release(); previewSurface = null; }
+    }
+
+    // Step 3.4: Closes the given camera and forgets our handle to it
+    private void releaseCamera(CameraDevice camera) {
+        camera.close();
+        cameraDevice = null;
+    }
+
+    // ===== Camera thread =====
+
+    // Step 3.3c: Creates a background thread with a job queue for camera work
+    private void startCameraThread() {
+        cameraThread = new HandlerThread("CameraThread");
+        cameraThread.start();
+        // The Handler is how jobs are sent to that thread's queue
+        cameraHandler = new Handler(cameraThread.getLooper());
+    }
+
+    // Step 3.3c: Lets queued jobs finish, then stops the camera thread
+    private void stopCameraThread() {
+        if (cameraThread == null) return;
+        cameraThread.quitSafely();
+        try {
+            // Wait until the thread has really finished
+            cameraThread.join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        cameraThread = null;
+        cameraHandler = null;
+    }
+
+    // ===== Helpers =====
+
+    // Step 3.4: Shows a message from any thread by switching to the main thread
+    private void showText(String text) {
+        runOnUiThread(() -> infoText.setText(text));
+    }
+
+    // Step 3.5a: Returns the number of pixels in a size
+    private static int area(Size s) {
+        return s.getWidth() * s.getHeight();
     }
 }
