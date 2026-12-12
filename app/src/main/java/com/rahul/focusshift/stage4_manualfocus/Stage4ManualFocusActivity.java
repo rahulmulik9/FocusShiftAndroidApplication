@@ -65,6 +65,8 @@ public class Stage4ManualFocusActivity extends AppCompatActivity {
     private SeekBar focusSeekBar;
 
     private float minFocusDistance;   // closest focus in diopters (10.0 on the Edge 30), 0 = fixed focus
+    private CaptureRequest.Builder previewRequestBuilder;   // the preview "order form", reused for every focus change
+    private volatile float focusDiopters = 0f;              // current focus from the slider (0 = infinity)
 
     // ===== Callbacks (Android calls these, we never call them ourselves) =====
 
@@ -266,24 +268,40 @@ public class Stage4ManualFocusActivity extends AppCompatActivity {
 
     // ===== Step 4 of the chain: send frames continuously =====
 
-    // Step 3.5b + 4.2: Sends preview frames to the surface, again and again, with autofocus off
+    // Step 3.5b + 4.2 + 4.4: Sends preview frames to the surface, again and again, with manual focus
     private void startPreview() {
         try {
-            // A request is an "order form" of settings; the preview template has good defaults
-            CaptureRequest.Builder builder = cameraDevice.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
-            builder.addTarget(previewSurface);
-            // Step 4.2: turn autofocus off, so the lens stays where we put it
-            builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
-            // Step 4.2: start at 0 diopters (infinity), matching the slider's start position
-            builder.set(CaptureRequest.LENS_FOCUS_DISTANCE, 0f);
-            // Repeat this request for every frame until it is stopped (no per-frame callback needed)
-            captureSession.setRepeatingRequest(builder.build(), null, cameraHandler);
-            showText(getString(R.string.focus_fixed, 0f));
+            // Keep the order form as a field, so focus changes can reuse it
+            previewRequestBuilder = cameraDevice.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+            previewRequestBuilder.addTarget(previewSurface);
+            // Step 4.2: autofocus off, so the lens stays where we put it
+            previewRequestBuilder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
+            // Step 4.4: start at the slider's current focus (also restores it after Home → back)
+            previewRequestBuilder.set(CaptureRequest.LENS_FOCUS_DISTANCE, focusDiopters);
+            captureSession.setRepeatingRequest(previewRequestBuilder.build(), null, cameraHandler);
+            showText(getString(R.string.focus_fixed, focusDiopters));
         } catch (CameraAccessException e) {
             showText(getString(R.string.preview_failed, e.getMessage()));
         }
     }
 
+    // Step 4.4: Sends the current focus to the camera by replacing the repeating request
+    private void applyFocus() {
+        if (cameraHandler == null) return;
+        // Run on CameraThread, like every other camera call
+        cameraHandler.post(() -> {
+            // Preview not running yet, or already closed: nothing to update
+            if (captureSession == null || previewRequestBuilder == null) return;
+            try {
+                previewRequestBuilder.set(CaptureRequest.LENS_FOCUS_DISTANCE, focusDiopters);
+                // Replaces the old repeating request; the lens moves from the next frame on
+                captureSession.setRepeatingRequest(previewRequestBuilder.build(), null, cameraHandler);
+            } catch (CameraAccessException | IllegalStateException e) {
+                // IllegalStateException: the session was closed while this job was waiting
+                showText(getString(R.string.preview_failed, e.getMessage()));
+            }
+        });
+    }
     // ===== Cleanup =====
 
     // Step 3.6: Releases the session, the camera and the preview surface (in that order)
@@ -292,6 +310,7 @@ public class Stage4ManualFocusActivity extends AppCompatActivity {
         if (cameraDevice != null) releaseCamera(cameraDevice);
         // A new Surface is created each time the camera opens, so free the old one
         if (previewSurface != null) { previewSurface.release(); previewSurface = null; }
+        previewRequestBuilder = null;
     }
 
     // Step 3.4: Closes the given camera and forgets our handle to it
@@ -341,10 +360,12 @@ public class Stage4ManualFocusActivity extends AppCompatActivity {
 
         // The slider moved; for now just show its position
         // Step 4.3: The slider moved; show its position as diopters and distance
+        // Step 4.3 + 4.4: The slider moved; remember the focus, show it, and send it to the camera
         @Override
         public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-            float diopters = sliderToDiopters(progress);
-            showText(getString(R.string.slider_focus, progress, diopters, dioptersToText(diopters)));
+            focusDiopters = sliderToDiopters(progress);
+            showText(getString(R.string.slider_focus, progress, focusDiopters, dioptersToText(focusDiopters)));
+            applyFocus();
         }
         // The user touched the slider (not needed)
         @Override
