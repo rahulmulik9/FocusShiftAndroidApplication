@@ -388,8 +388,9 @@ public class Stage4ManualFocusActivity extends AppCompatActivity {
     }
 
     // Step 4.3: Converts a slider position (0..max) into diopters (0 = infinity, max = closest focus)
+    // Step 4.3: Converts a slider position into diopters (left = closest focus, right = infinity)
     private float sliderToDiopters(int progress) {
-        return progress / (float) focusSeekBar.getMax() * minFocusDistance;
+        return (1f - progress / (float) focusSeekBar.getMax()) * minFocusDistance;
     }
 
     // Step 4.3: Turns diopters into a readable distance, for example "20 cm" or "infinity"
