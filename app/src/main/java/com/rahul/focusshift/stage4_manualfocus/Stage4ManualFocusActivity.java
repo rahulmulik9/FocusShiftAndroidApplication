@@ -262,15 +262,19 @@ public class Stage4ManualFocusActivity extends AppCompatActivity {
 
     // ===== Step 4 of the chain: send frames continuously =====
 
-    // Step 3.5b: Asks the camera to send preview frames to the surface, again and again
+    // Step 3.5b + 4.2: Sends preview frames to the surface, again and again, with autofocus off
     private void startPreview() {
         try {
-            // A request is an "order form" of settings; the preview template includes continuous autofocus
+            // A request is an "order form" of settings; the preview template has good defaults
             CaptureRequest.Builder builder = cameraDevice.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
             builder.addTarget(previewSurface);
+            // Step 4.2: turn autofocus off, so the lens stays where we put it
+            builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
+            // Step 4.2: start at 0 diopters (infinity), matching the slider's start position
+            builder.set(CaptureRequest.LENS_FOCUS_DISTANCE, 0f);
             // Repeat this request for every frame until it is stopped (no per-frame callback needed)
             captureSession.setRepeatingRequest(builder.build(), null, cameraHandler);
-            showText(getString(R.string.preview_running, previewSize.getWidth(), previewSize.getHeight()));
+            showText(getString(R.string.focus_fixed, 0f));
         } catch (CameraAccessException e) {
             showText(getString(R.string.preview_failed, e.getMessage()));
         }
