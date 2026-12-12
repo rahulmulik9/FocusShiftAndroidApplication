@@ -20,4 +20,5 @@
     <string name="session_failed">Preview session failed: %1$s</string>
     <string name="preview_running">Live preview: %1$d × %2$d</string>
     <string name="preview_failed">Preview failed: %1$s</string>
+    <string name="open_stage4">Stage 4: Manual focus</string>
 </resources>
