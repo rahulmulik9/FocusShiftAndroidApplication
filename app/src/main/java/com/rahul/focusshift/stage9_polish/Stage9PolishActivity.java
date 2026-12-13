@@ -4,6 +4,8 @@ import android.content.Intent;
 import android.hardware.camera2.CameraManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.view.TextureView;
 import android.widget.Button;
@@ -44,6 +46,8 @@ import java.util.Locale;
  */
 public class Stage9PolishActivity extends AppCompatActivity implements CameraController.Listener {
 
+    // Step 9.8: seconds between tapping Capture and the first photo, so the tap's shake can die down
+    private static final int COUNTDOWN_SECONDS = 3;
     // Step 5.5: smallest useful difference between start and end focus, in diopters
     private static final float MIN_FOCUS_GAP = 0.05f;
     // Step 7.1: photos are saved in Pictures/FocusStack
@@ -80,6 +84,12 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
     // Step 9.6: what the screen can do right now
     private int unsupportedReason;            // string id of why this phone can't do bracketing, 0 = supported
     private boolean needsPermission;          // true: the camera permission was denied, the button opens Settings
+
+    // Step 9.8: self-timer before the bracketing starts (main thread only)
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
+    private final Runnable countdownTick = this::onCountdownTick;
+    private boolean countingDown;             // true while "Starting in 3…" is running
+    private int secondsLeft;
     private volatile String sessionFolder = PHOTO_FOLDER;   // Step 7.3: folder of the current capture, e.g. FocusStack/session_…
 
     // Helpers (CameraPermission must be a field: it registers the popup before the screen starts)
@@ -150,6 +160,8 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
     // Releases the camera, then stops its thread, when the screen is hidden
     @Override
     protected void onStop() {
+        // Step 9.8: leaving the screen during the countdown cancels it
+        if (countingDown) cancelCountdown();
         // Step 8.4 + 9.4: leaving the screen stops a running bracketing (the frames saved so far stay)
         if (bracketing) finishBracketing();
         camera.close();
@@ -213,18 +225,52 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
         framesLabel.setText(getString(R.string.frames_count, frameCount));
     }
 
-    // Step 5.5 + 8.1–8.4: The capture button was tapped: check the settings, work out the focus steps, start the loop
+    // Step 9.8: The capture button was tapped: check the settings, then start the countdown (or cancel a running one)
     private void onCaptureClicked() {
         // Step 9.6: without permission, the button leads to Settings instead
         if (needsPermission) { openAppSettings(); return; }
+        // Step 9.8: a tap during the countdown cancels it
+        if (countingDown) { cancelCountdown(); return; }
         // Step 8.4: one bracketing at a time
         if (bracketing) { showText(getString(R.string.bracketing_busy)); return; }
         // Step 5.5: stop here and explain the problem if the settings can't work
         int problem = checkSettings();
         if (problem != 0) { showText(getString(problem)); return; }
-        // Step 8.1: the focus value for every frame, from start to end (photos come back in Step 8.3)
+        // Step 8.1: the focus value for every frame, from start to end
         focusSteps = FocusSteps.compute(startDiopters, endDiopters, frameCount);
         showText(getString(R.string.focus_steps, frameCount, FocusSteps.toText(focusSteps)));
+        // Step 9.8: sliders locked now; the button stays active, because a tap cancels the countdown
+        setControlsEnabled(false);
+        captureButton.setEnabled(true);
+        countingDown = true;
+        secondsLeft = COUNTDOWN_SECONDS;
+        onCountdownTick();
+    }
+
+    // Step 9.8: Shows "Starting in 3…", "2…", "1…" once per second, then starts the bracketing (main thread)
+    private void onCountdownTick() {
+        if (secondsLeft == 0) {
+            countingDown = false;
+            startBracketing();
+            return;
+        }
+        captureButton.setText(getString(R.string.countdown, secondsLeft));
+        secondsLeft--;
+        // Run this method again in one second
+        uiHandler.postDelayed(countdownTick, 1000);
+    }
+
+    // Step 9.8: Stops the countdown before any photo is taken and gives the controls back
+    private void cancelCountdown() {
+        uiHandler.removeCallbacks(countdownTick);
+        countingDown = false;
+        captureButton.setText(R.string.capture);
+        if (unsupportedReason == 0) setControlsEnabled(true);
+        showText(getString(R.string.countdown_cancelled));
+    }
+
+    // Step 8.1–8.4 + 9.1–9.4: Starts the bracketing loop at the first frame (called when the countdown ends)
+    private void startBracketing() {
         // Step 7.3: every capture gets its own folder
         sessionFolder = PHOTO_FOLDER + "/" + newSessionFolderName();
         // Step 8.4: start the loop at the first frame; onPhotoTaken moves on to the next one
@@ -232,8 +278,8 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
         bracketing = true;
         // Step 9.1 + 9.2: freeze exposure, ISO and white balance, so every frame has the same brightness and colours
         camera.lockSettings(true);
-        // Step 9.4: no slider changes or second taps while the loop runs (we are on the main thread here)
-        setControlsEnabled(false);
+        // Step 9.4: no taps while the loop runs (the sliders are already locked since the countdown)
+        captureButton.setEnabled(false);
         // Step 9.3: "Frame 1 of N"
         showProgress();
         // Step 8.2 + 8.3: move the lens to the first step, wait until it is still, then take the photo there
