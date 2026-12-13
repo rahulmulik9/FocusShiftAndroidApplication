@@ -237,6 +237,16 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
     @Override
     public void onStatus(String message) { showText(message); }
 
+    // Step 9.5: Something went wrong: show it, and stop a running bracketing with a clear message
+    @Override
+    public void onError(String message) {
+        showText(message);
+        if (!bracketing) return;
+        finishBracketing();
+        // frameIndex = the frame that failed, so it is also the number of frames already saved
+        showToast(getString(R.string.bracketing_stopped, frameIndex, message));
+    }
+
     // Shows where the lens really is and whether it is moving
     @Override
     public void onLensUpdate(float diopters, boolean moving) {
@@ -253,9 +263,8 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
             photoSaver.save(jpeg, sessionFolder, fileName);
             showText(getString(R.string.photo_saved, sessionFolder, fileName));
         } catch (IOException e) {
-            // Step 8.4: a frame that can't be saved stops the loop (no point in continuing with gaps)
-            finishBracketing();
-            showText(getString(R.string.save_failed, e.getMessage()));
+            // Step 8.4 + 9.5: a frame that can't be saved stops the loop (no point in continuing with gaps)
+            onError(getString(R.string.save_failed, e.getMessage()));
             return;
         }
         // Step 8.4: this frame is saved, so start the next one (the Toast now comes once, at the end)

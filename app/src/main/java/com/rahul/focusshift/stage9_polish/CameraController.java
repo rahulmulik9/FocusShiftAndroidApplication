@@ -41,8 +41,11 @@ public class CameraController {
 
     // How the controller reports back to the screen (both methods are called on CameraThread)
     public interface Listener {
-        // A status or error message to show
+        // A status message to show (everything is fine)
         void onStatus(String message);
+
+        // Step 9.5: Something went wrong (camera lost, photo failed, …); a running bracketing must stop
+        void onError(String message);
 
         // Where the lens really is and whether it is moving (only called when something changed)
         void onLensUpdate(float diopters, boolean moving);
@@ -57,6 +60,8 @@ public class CameraController {
     private static final int STILL_FRAMES_NEEDED = 2;
     // Step 8.2: give up waiting after this many frames (about 3 seconds at 30 fps)
     private static final int SETTLE_TIMEOUT_FRAMES = 90;
+    // Step 9.5: a photo that has not arrived after this long counts as lost
+    private static final long PHOTO_TIMEOUT_MS = 5000;
 
     private final Context context;
     private final Listener listener;
@@ -97,6 +102,9 @@ public class CameraController {
     private float lastLensDiopters = -1f;
     private boolean lastLensMoving;
 
+    // Step 9.5: runs if a requested photo never arrives (scheduled in capturePhoto, cancelled when the photo comes)
+    private final Runnable photoTimeout = () -> fail(R.string.photo_timeout);
+
     // ===== Callbacks (Android calls these on CameraThread) =====
 
     // Reports what happened to the camera after openCamera
@@ -113,14 +121,14 @@ public class CameraController {
         @Override
         public void onDisconnected(@NonNull CameraDevice camera) {
             releaseCamera(camera);
-            report(R.string.camera_disconnected);
+            fail(R.string.camera_disconnected);
         }
 
         // The camera failed, so release it and show the error code
         @Override
         public void onError(@NonNull CameraDevice camera, int error) {
             releaseCamera(camera);
-            report(R.string.camera_error, error);
+            fail(R.string.camera_error, error);
         }
     };
 
@@ -136,7 +144,7 @@ public class CameraController {
 
         // The camera could not use the outputs we gave it
         @Override
-        public void onConfigureFailed(@NonNull CameraCaptureSession session) { report(R.string.session_failed, "configuration failed"); }
+        public void onConfigureFailed(@NonNull CameraCaptureSession session) { fail(R.string.session_failed, "configuration failed"); }
     };
 
     // Receives the "receipt" of every preview frame (~30 times per second)
@@ -158,7 +166,11 @@ public class CameraController {
 
         // The camera could not take the photo
         @Override
-        public void onCaptureFailed(@NonNull CameraCaptureSession session, @NonNull CaptureRequest request, @NonNull CaptureFailure failure) { report(R.string.photo_failed, "reason " + failure.getReason()); }
+        public void onCaptureFailed(@NonNull CameraCaptureSession session, @NonNull CaptureRequest request, @NonNull CaptureFailure failure) {
+            // Step 9.5: no photo will come, so stop waiting for it (handler is null if the camera was just closed)
+            if (handler != null) handler.removeCallbacks(photoTimeout);
+            fail(R.string.photo_failed, "reason " + failure.getReason());
+        }
     };
 
     // ===== Public API (called by the screen on the main thread) =====
@@ -172,10 +184,10 @@ public class CameraController {
 
     // Opens the camera and shows its preview on the given surface; results come back on the given thread
     public void open(String cameraId, SurfaceTexture texture, Handler handler) {
-        if (cameraId == null) { report(R.string.no_back_camera); return; }
+        if (cameraId == null) { fail(R.string.no_back_camera); return; }
         // Written out here so Android Studio sees the permission check right before openCamera
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            report(R.string.camera_permission_denied);
+            fail(R.string.camera_permission_denied);
             return;
         }
         this.cameraId = cameraId;
@@ -185,7 +197,7 @@ public class CameraController {
             // handler makes the callbacks run on CameraThread
             manager.openCamera(cameraId, cameraStateCallback, handler);
         } catch (CameraAccessException e) {
-            report(R.string.camera_open_failed, e.getMessage());
+            fail(R.string.camera_open_failed, e.getMessage());
         }
     }
 
@@ -199,7 +211,7 @@ public class CameraController {
 
     // Step 8.2: Moves the lens to the given focus and runs onSettled (on CameraThread) once the lens has stopped moving
     public void moveLensAndWait(float diopters, Runnable onSettled) {
-        if (handler == null) { report(R.string.camera_not_ready); return; }
+        if (handler == null) { fail(R.string.camera_not_ready); return; }
         handler.post(() -> {
             settleTarget = diopters;
             settleFrames = 0;
@@ -232,7 +244,7 @@ public class CameraController {
 
     // Step 6.4: Takes one full-size JPEG photo at the current focus (what the preview shows)
     public void takePhoto() {
-        if (handler == null) { report(R.string.camera_not_ready); return; }
+        if (handler == null) { fail(R.string.camera_not_ready); return; }
         // Run on CameraThread, like every other camera call
         handler.post(this::capturePhoto);
     }
@@ -250,6 +262,8 @@ public class CameraController {
         if (previewSurface != null) { previewSurface.release(); previewSurface = null; }
         // Step 6.1: free the photo inbox and its memory
         if (imageReader != null) { imageReader.close(); imageReader = null; }
+        // Step 9.5: a closed camera delivers no photo, so no "photo lost" message either
+        if (handler != null) handler.removeCallbacks(photoTimeout);
         handler = null;
         lastLensDiopters = -1f;
     }
@@ -285,7 +299,7 @@ public class CameraController {
                     sessionStateCallback);                      // WHO gets the result
             cameraDevice.createCaptureSession(config);
         } catch (CameraAccessException e) {
-            report(R.string.session_failed, e.getMessage());
+            fail(R.string.session_failed, e.getMessage());
         }
     }
 
@@ -301,7 +315,7 @@ public class CameraController {
             // Step 6.3: the session accepted both outputs (preview + photo)
             report(R.string.photo_output_ready, photoSize.getWidth(), photoSize.getHeight());
         } catch (CameraAccessException e) {
-            report(R.string.preview_failed, e.getMessage());
+            fail(R.string.preview_failed, e.getMessage());
         }
     }
 
@@ -316,14 +330,14 @@ public class CameraController {
             captureSession.setRepeatingRequest(previewRequestBuilder.build(), previewCaptureCallback, handler);
         } catch (CameraAccessException | IllegalStateException e) {
             // IllegalStateException: the session was closed while this job was waiting
-            report(R.string.preview_failed, e.getMessage());
+            fail(R.string.preview_failed, e.getMessage());
         }
     }
 
     // Step 6.4: Builds a one-time "order form" for a full-size photo and sends it to the camera
     private void capturePhoto() {
         // The preview must be running: the session and camera exist only then
-        if (captureSession == null || cameraDevice == null) { report(R.string.camera_not_ready); return; }
+        if (captureSession == null || cameraDevice == null) { fail(R.string.camera_not_ready); return; }
         try {
             // STILL_CAPTURE template: settings tuned for the best single photo (not for speed)
             CaptureRequest.Builder builder = cameraDevice.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
@@ -341,13 +355,17 @@ public class CameraController {
             // capture = once (setRepeatingRequest = again and again); the preview keeps running alongside
             captureSession.capture(builder.build(), photoCaptureCallback, handler);
             report(R.string.photo_requested, focusDiopters);
+            // Step 9.5: if the photo has not arrived in time, report it instead of waiting forever
+            handler.postDelayed(photoTimeout, PHOTO_TIMEOUT_MS);
         } catch (CameraAccessException | IllegalStateException e) {
-            report(R.string.photo_failed, e.getMessage());
+            fail(R.string.photo_failed, e.getMessage());
         }
     }
 
     // Step 6.5: Takes the photo out of the inbox, copies its JPEG bytes and hands them to the screen
     private void onPhotoAvailable(ImageReader reader) {
+        // Step 9.5: the photo arrived, so cancel the "photo lost" timer (handler is null if the camera was just closed)
+        if (handler != null) handler.removeCallbacks(photoTimeout);
         // try-with-resources closes the Image even if something fails; an unclosed Image blocks the inbox
         try (Image image = reader.acquireNextImage()) {
             if (image == null) return;
@@ -428,4 +446,7 @@ public class CameraController {
 
     // Sends a text from strings.xml to the screen
     private void report(int stringId, Object... args) { listener.onStatus(context.getString(stringId, args)); }
+
+    // Step 9.5: Sends an error text from strings.xml to the screen, which stops a running bracketing
+    private void fail(int stringId, Object... args) { listener.onError(context.getString(stringId, args)); }
 }

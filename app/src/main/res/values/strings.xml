@@ -60,4 +60,6 @@
     <string name="exposure_lock_failed">Could not lock exposure yet; using auto exposure.</string>
     <string name="settings_locked">Locked: 1/%1$d s, ISO %2$d, white balance</string>
     <string name="frame_progress">Frame %1$d of %2$d</string>
+    <string name="photo_timeout">The camera did not deliver the photo.</string>
+    <string name="bracketing_stopped">Bracketing stopped after %1$d frames: %2$s</string>
 </resources>
