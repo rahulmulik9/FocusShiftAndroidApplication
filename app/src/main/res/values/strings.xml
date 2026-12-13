@@ -49,4 +49,5 @@
     <string name="photo_saved">Saved: Pictures/%1$s/%2$s</string>
     <string name="save_failed">Saving failed: %1$s</string>
     <string name="toast_saved">Photo saved in %1$s</string>
+    <string name="open_stage8">Stage 8: Focus bracketing</string>
 </resources>

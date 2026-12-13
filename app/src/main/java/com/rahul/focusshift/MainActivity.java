@@ -17,6 +17,7 @@ import com.rahul.focusshift.stage4_manualfocus.Stage4ManualFocusActivity;
 import com.rahul.focusshift.stage5_controls.Stage5ControlsActivity;
 import com.rahul.focusshift.stage6_capture.Stage6CaptureActivity;
 import com.rahul.focusshift.stage7_save.Stage7SaveActivity;
+import com.rahul.focusshift.stage8_bracketing.Stage8BracketingActivity;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -40,6 +41,7 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.stage5Button).setOnClickListener(v -> openScreen(Stage5ControlsActivity.class));
         findViewById(R.id.stage6Button).setOnClickListener(v -> openScreen(Stage6CaptureActivity.class));
         findViewById(R.id.stage7Button).setOnClickListener(v -> openScreen(Stage7SaveActivity.class));
+        findViewById(R.id.stage8Button).setOnClickListener(v -> openScreen(Stage8BracketingActivity.class));
     }
 
     // Step 3.1: Opens the given screen (used by all menu buttons)

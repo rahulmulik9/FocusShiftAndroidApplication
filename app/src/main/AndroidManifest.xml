@@ -51,6 +51,10 @@
             android:name=".stage7_save.Stage7SaveActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".stage8_bracketing.Stage8BracketingActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>
