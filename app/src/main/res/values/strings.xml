@@ -51,4 +51,6 @@
     <string name="toast_saved">Photo saved in %1$s</string>
     <string name="open_stage8">Stage 8: Focus bracketing</string>
     <string name="focus_steps">%1$d focus steps (diopters): %2$s</string>
+    <string name="lens_settled">Lens settled at %1$.2f diopters after %2$d frames</string>
+    <string name="lens_settle_timeout">Lens did not report stationary in time; continuing.</string>
 </resources>

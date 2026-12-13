@@ -162,7 +162,7 @@ public class Stage8BracketingActivity extends AppCompatActivity implements Camer
         framesLabel.setText(getString(R.string.frames_count, frameCount));
     }
 
-    // Step 5.5 + 8.1: The capture button was tapped: check the settings, then work out the focus for every frame
+    // Step 5.5 + 8.1 + 8.2: The capture button was tapped: check the settings, work out the focus steps, move to the first
     private void onCaptureClicked() {
         // Step 5.5: stop here and explain the problem if the settings can't work
         int problem = checkSettings();
@@ -170,6 +170,8 @@ public class Stage8BracketingActivity extends AppCompatActivity implements Camer
         // Step 8.1: the focus value for every frame, from start to end (photos come back in Step 8.3)
         focusSteps = FocusSteps.compute(startDiopters, endDiopters, frameCount);
         showText(getString(R.string.focus_steps, frameCount, FocusSteps.toText(focusSteps)));
+        // Step 8.2: move the lens to the first step and wait until it is still (Step 8.3 takes the photo there)
+        camera.moveLensAndWait(focusSteps[0], () -> { });
     }
 
     // Step 5.5: Checks the bracketing settings; returns the string id of the problem, or 0 if everything is fine

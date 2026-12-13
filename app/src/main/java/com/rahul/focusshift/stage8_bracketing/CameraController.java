@@ -34,7 +34,7 @@ import java.util.List;
 /**
  * All Camera2 work for Stage 8: open the camera, show the preview, set manual focus, take a photo, close.
  *
- * The screen only calls open(), setFocus(), takePhoto() and close(), and gets reports back through Listener.
+ * The screen only calls open(), setFocus(), moveLensAndWait(), takePhoto() and close(), and gets reports back through Listener.
  * Chain: open → onOpened → createPreviewSession → onConfigured → startPreview → frames + lens reports.
  */
 public class CameraController {
@@ -53,6 +53,10 @@ public class CameraController {
 
     private static final int MAX_PREVIEW_WIDTH = 1920;
     private static final int MAX_PREVIEW_HEIGHT = 1080;
+    // Step 8.2: the lens counts as settled after this many stationary preview frames in a row
+    private static final int STILL_FRAMES_NEEDED = 2;
+    // Step 8.2: give up waiting after this many frames (about 3 seconds at 30 fps)
+    private static final int SETTLE_TIMEOUT_FRAMES = 90;
 
     private final Context context;
     private final Listener listener;
@@ -75,6 +79,12 @@ public class CameraController {
     private ImageReader imageReader;                        // Step 6.1: second "inbox" that receives JPEG photos
     private int sensorOrientation;                          // Step 7.5: how the sensor is turned inside the phone, in degrees
     private volatile float focusDiopters = 0f;              // focus to use (0 = infinity), set from the main thread
+
+    // Step 8.2: "wait until the lens has settled" state (only used on CameraThread)
+    private float settleTarget;          // the focus the lens is moving to
+    private Runnable onLensSettled;      // what to do once the lens is still; null = nobody is waiting
+    private int settleFrames;            // preview frames checked since the move started
+    private int stillFrames;             // stationary frames in a row at the new focus
 
     // Last lens values reported, so the screen is only told about changes
     private float lastLensDiopters = -1f;
@@ -127,7 +137,11 @@ public class CameraController {
 
         // A frame finished: pass on where the lens really was
         @Override
-        public void onCaptureCompleted(@NonNull CameraCaptureSession session, @NonNull CaptureRequest request, @NonNull TotalCaptureResult result) { reportLens(result); }
+        public void onCaptureCompleted(@NonNull CameraCaptureSession session, @NonNull CaptureRequest request, @NonNull TotalCaptureResult result) {
+            reportLens(result);
+            // Step 8.2: if someone is waiting for the lens, check whether it has settled
+            checkLensSettled(request, result);
+        }
     };
 
     // Step 6.4: Receives the "receipt" of the photo request (the photo itself arrives in onPhotoAvailable)
@@ -174,6 +188,20 @@ public class CameraController {
         handler.post(this::applyFocus);
     }
 
+    // Step 8.2: Moves the lens to the given focus and runs onSettled (on CameraThread) once the lens has stopped moving
+    public void moveLensAndWait(float diopters, Runnable onSettled) {
+        if (handler == null) { report(R.string.camera_not_ready); return; }
+        handler.post(() -> {
+            settleTarget = diopters;
+            settleFrames = 0;
+            stillFrames = 0;
+            onLensSettled = onSettled;
+            // Same as the slider: change the preview order form, the lens starts moving
+            focusDiopters = diopters;
+            applyFocus();
+        });
+    }
+
     // Step 6.4: Takes one full-size JPEG photo at the current focus (what the preview shows)
     public void takePhoto() {
         if (handler == null) { report(R.string.camera_not_ready); return; }
@@ -184,6 +212,7 @@ public class CameraController {
     // Releases the session, the camera and the preview surface (in that order)
     public void close() {
         previewRequestBuilder = null;
+        onLensSettled = null;   // Step 8.2: nobody waits for a lens that is being closed
         if (captureSession != null) { captureSession.close(); captureSession = null; }
         if (cameraDevice != null) releaseCamera(cameraDevice);
         // A new Surface is created each time the camera opens, so free the old one
@@ -294,6 +323,28 @@ public class CameraController {
             buffer.get(jpeg);
             listener.onPhotoTaken(jpeg);
         }
+    }
+
+    // Step 8.2: Called for every preview frame; runs the waiting task once the lens is still at the new focus
+    private void checkLensSettled(CaptureRequest request, TotalCaptureResult result) {
+        if (onLensSettled == null) return;
+        settleFrames++;
+        // Only frames made with the NEW focus count: frames already in the pipeline still carry the old focus
+        Float asked = request.get(CaptureRequest.LENS_FOCUS_DISTANCE);
+        boolean newFocus = asked != null && Math.abs(asked - settleTarget) < 0.001f;
+        Integer state = result.get(CaptureResult.LENS_STATE);
+        boolean still = state != null && state == CaptureResult.LENS_STATE_STATIONARY;
+        stillFrames = (newFocus && still) ? stillFrames + 1 : 0;
+
+        boolean timedOut = settleFrames >= SETTLE_TIMEOUT_FRAMES;
+        if (stillFrames < STILL_FRAMES_NEEDED && !timedOut) return;
+
+        // Clear first: the task may start the next wait
+        Runnable task = onLensSettled;
+        onLensSettled = null;
+        if (timedOut) report(R.string.lens_settle_timeout);
+        else report(R.string.lens_settled, settleTarget, settleFrames);
+        task.run();
     }
 
     // Reads where the lens was for one frame and reports it, but only when something changed
