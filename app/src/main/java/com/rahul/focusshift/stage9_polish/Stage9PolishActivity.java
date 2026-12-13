@@ -3,6 +3,7 @@ package com.rahul.focusshift.stage9_polish;
 import android.hardware.camera2.CameraManager;
 import android.os.Bundle;
 import android.view.TextureView;
+import android.widget.Button;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -56,6 +57,7 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
     private SeekBar endSeekBar;
     private TextView framesLabel;
     private SeekBar framesSeekBar;
+    private Button captureButton;     // Step 9.3: also shows the progress while capturing
 
     // Camera
     private String cameraId;
@@ -116,8 +118,9 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
         startSeekBar.setOnSeekBarChangeListener(new SeekBarChangeAdapter(this::onStartSliderMoved));
         endSeekBar.setOnSeekBarChangeListener(new SeekBarChangeAdapter(this::onEndSliderMoved));
         framesSeekBar.setOnSeekBarChangeListener(new SeekBarChangeAdapter(this::onFramesSliderMoved));
-        // Step 5.4: the capture button
-        findViewById(R.id.captureButton).setOnClickListener(v -> onCaptureClicked());
+        // Step 5.4 + 9.3: the capture button (kept as a field, because its label shows the progress)
+        captureButton = findViewById(R.id.captureButton);
+        captureButton.setOnClickListener(v -> onCaptureClicked());
     }
 
     // Starts the camera thread, and reopens the camera when coming back to the screen
@@ -134,6 +137,7 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
     protected void onStop() {
         // Step 8.4: leaving the screen stops a running bracketing (the frames saved so far stay)
         bracketing = false;
+        resetCaptureButton();
         camera.close();
         cameraThread.stop();
         super.onStop();
@@ -184,6 +188,8 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
         bracketing = true;
         // Step 9.1 + 9.2: freeze exposure, ISO and white balance, so every frame has the same brightness and colours
         camera.lockSettings(true);
+        // Step 9.3: "Frame 1 of N"
+        showProgress();
         // Step 8.2 + 8.3: move the lens to the first step, wait until it is still, then take the photo there
         camera.moveLensAndWait(focusSteps[0], camera::takePhoto);
     }
@@ -194,12 +200,15 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
         if (!bracketing) return;
         frameIndex++;
         if (frameIndex < focusSteps.length) {
+            // Step 9.3: "Frame 2 of N", "Frame 3 of N", …
+            showProgress();
             // Same as the first frame: move, wait until still, take the photo
             camera.moveLensAndWait(focusSteps[frameIndex], camera::takePhoto);
         } else {
             bracketing = false;
             // Step 9.1 + 9.2: back to auto exposure and white balance for the live preview
             camera.lockSettings(false);
+            resetCaptureButton();
             showText(getString(R.string.bracketing_done, focusSteps.length, sessionFolder));
             showToast(getString(R.string.bracketing_done, focusSteps.length, sessionFolder));
         }
@@ -238,6 +247,7 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
             // Step 8.4: a frame that can't be saved stops the loop (no point in continuing with gaps)
             bracketing = false;
             camera.lockSettings(false);
+            resetCaptureButton();
             showText(getString(R.string.save_failed, e.getMessage()));
             return;
         }
@@ -258,6 +268,15 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
 
     // Step 7.3: Returns a new session folder name from the current date and time
     private static String newSessionFolderName() { return "session_" + LocalDateTime.now().format(SESSION_TIME); }
+
+    // Step 9.3: Shows which frame is being taken on the capture button, for example "Frame 3 of 10"
+    private void showProgress() {
+        String text = getString(R.string.frame_progress, frameIndex + 1, focusSteps.length);
+        runOnUiThread(() -> captureButton.setText(text));
+    }
+
+    // Step 9.3: Puts the normal "Capture" label back on the button
+    private void resetCaptureButton() { runOnUiThread(() -> captureButton.setText(R.string.capture)); }
 
     // Shows a message from any thread by switching to the main thread
     private void showText(String text) { runOnUiThread(() -> infoText.setText(text)); }
