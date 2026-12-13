@@ -73,6 +73,7 @@ public class CameraController {
     private CaptureRequest.Builder previewRequestBuilder;   // the preview "order form", reused for every focus change
     private Size photoSize;                                 // Step 6.1: full JPEG photo size
     private ImageReader imageReader;                        // Step 6.1: second "inbox" that receives JPEG photos
+    private int sensorOrientation;                          // Step 7.5: how the sensor is turned inside the phone, in degrees
     private volatile float focusDiopters = 0f;              // focus to use (0 = infinity), set from the main thread
 
     // Last lens values reported, so the screen is only told about changes
@@ -206,6 +207,7 @@ public class CameraController {
 
             // Step 6.1: a second inbox for full-size JPEG photos
             photoSize = CameraInfo.largestJpegSize(manager, cameraId);
+            sensorOrientation = CameraInfo.sensorOrientation(manager, cameraId);
             // maxImages = 2: at most two photos waiting to be read at the same time
             imageReader = ImageReader.newInstance(photoSize.getWidth(), photoSize.getHeight(), ImageFormat.JPEG, 2);
             // Step 6.5: when a photo lands in the inbox, read it on CameraThread
@@ -270,6 +272,9 @@ public class CameraController {
             builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
             builder.set(CaptureRequest.LENS_FOCUS_DISTANCE, focusDiopters);
             builder.set(CaptureRequest.JPEG_QUALITY, (byte) 95);
+            // Step 7.5: the sensor sits sideways in the phone; this tells the camera how to turn the photo
+            // so it shows upright (assumes the phone is held upright, in portrait)
+            builder.set(CaptureRequest.JPEG_ORIENTATION, sensorOrientation);
             // capture = once (setRepeatingRequest = again and again); the preview keeps running alongside
             captureSession.capture(builder.build(), photoCaptureCallback, handler);
             report(R.string.photo_requested, focusDiopters);

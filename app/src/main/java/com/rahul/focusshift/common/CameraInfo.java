@@ -63,6 +63,17 @@ public final class CameraInfo {
         return best;
     }
 
+    // Step 7.5: Returns how many degrees the camera sensor is rotated inside the phone (usually 90 for back cameras)
+    public static int sensorOrientation(CameraManager manager, String cameraId) {
+        if (cameraId == null) return 0;
+        try {
+            Integer value = manager.getCameraCharacteristics(cameraId).get(CameraCharacteristics.SENSOR_ORIENTATION);
+            return value != null ? value : 0;
+        } catch (CameraAccessException e) {
+            return 0;
+        }
+    }
+
     // Returns the number of pixels in a size
     private static int area(Size s) { return s.getWidth() * s.getHeight(); }
 }
