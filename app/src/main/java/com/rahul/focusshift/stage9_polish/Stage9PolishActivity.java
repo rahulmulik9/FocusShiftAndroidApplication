@@ -182,6 +182,8 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
         // Step 8.4: start the loop at the first frame; onPhotoTaken moves on to the next one
         frameIndex = 0;
         bracketing = true;
+        // Step 9.1 + 9.2: freeze exposure, ISO and white balance, so every frame has the same brightness and colours
+        camera.lockSettings(true);
         // Step 8.2 + 8.3: move the lens to the first step, wait until it is still, then take the photo there
         camera.moveLensAndWait(focusSteps[0], camera::takePhoto);
     }
@@ -196,6 +198,8 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
             camera.moveLensAndWait(focusSteps[frameIndex], camera::takePhoto);
         } else {
             bracketing = false;
+            // Step 9.1 + 9.2: back to auto exposure and white balance for the live preview
+            camera.lockSettings(false);
             showText(getString(R.string.bracketing_done, focusSteps.length, sessionFolder));
             showToast(getString(R.string.bracketing_done, focusSteps.length, sessionFolder));
         }
@@ -233,6 +237,7 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
         } catch (IOException e) {
             // Step 8.4: a frame that can't be saved stops the loop (no point in continuing with gaps)
             bracketing = false;
+            camera.lockSettings(false);
             showText(getString(R.string.save_failed, e.getMessage()));
             return;
         }

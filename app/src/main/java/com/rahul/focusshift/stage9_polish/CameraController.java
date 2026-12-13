@@ -34,7 +34,7 @@ import java.util.List;
 /**
  * All Camera2 work for Stage 9: open the camera, show the preview, set manual focus, take a photo, close.
  *
- * The screen only calls open(), setFocus(), moveLensAndWait(), takePhoto() and close(), and gets reports back through Listener.
+ * The screen only calls open(), setFocus(), moveLensAndWait(), lockSettings(), takePhoto() and close(), and gets reports back through Listener.
  * Chain: open → onOpened → createPreviewSession → onConfigured → startPreview → frames + lens reports.
  */
 public class CameraController {
@@ -85,6 +85,13 @@ public class CameraController {
     private Runnable onLensSettled;      // what to do once the lens is still; null = nobody is waiting
     private int settleFrames;            // preview frames checked since the move started
     private int stillFrames;             // stationary frames in a row at the new focus
+
+    // Step 9.1: exposure lock (only used on CameraThread)
+    private Long lastExposureTime;       // exposure time (nanoseconds) of the newest preview frame, chosen by auto exposure
+    private Integer lastSensitivity;     // ISO of the newest preview frame, chosen by auto exposure
+    private boolean exposureLocked;      // true: use lockedExposureTime + lockedSensitivity for every frame
+    private long lockedExposureTime;
+    private int lockedSensitivity;
 
     // Last lens values reported, so the screen is only told about changes
     private float lastLensDiopters = -1f;
@@ -139,6 +146,8 @@ public class CameraController {
         @Override
         public void onCaptureCompleted(@NonNull CameraCaptureSession session, @NonNull CaptureRequest request, @NonNull TotalCaptureResult result) {
             reportLens(result);
+            // Step 9.1: remember what auto exposure chose, so it can be frozen later
+            rememberExposure(result);
             // Step 8.2: if someone is waiting for the lens, check whether it has settled
             checkLensSettled(request, result);
         }
@@ -185,7 +194,7 @@ public class CameraController {
         focusDiopters = diopters;
         if (handler == null) return;
         // Run on CameraThread, like every other camera call
-        handler.post(this::applyFocus);
+        handler.post(this::updatePreview);
     }
 
     // Step 8.2: Moves the lens to the given focus and runs onSettled (on CameraThread) once the lens has stopped moving
@@ -198,7 +207,26 @@ public class CameraController {
             onLensSettled = onSettled;
             // Same as the slider: change the preview order form, the lens starts moving
             focusDiopters = diopters;
-            applyFocus();
+            updatePreview();
+        });
+    }
+
+    // Step 9.1 + 9.2: Freezes (true) or releases (false) exposure time, ISO and white balance for the preview and all photos
+    public void lockSettings(boolean lock) {
+        if (handler == null) return;
+        handler.post(() -> {
+            if (lock) {
+                // Auto exposure has not reported values yet (preview just started)
+                if (lastExposureTime == null || lastSensitivity == null) { report(R.string.exposure_lock_failed); return; }
+                lockedExposureTime = lastExposureTime;
+                lockedSensitivity = lastSensitivity;
+                exposureLocked = true;
+                // Shown as a fraction of a second, e.g. 1/50 s
+                report(R.string.settings_locked, Math.round(1_000_000_000.0 / lockedExposureTime), lockedSensitivity);
+            } else {
+                exposureLocked = false;
+            }
+            updatePreview();
         });
     }
 
@@ -213,6 +241,9 @@ public class CameraController {
     public void close() {
         previewRequestBuilder = null;
         onLensSettled = null;   // Step 8.2: nobody waits for a lens that is being closed
+        exposureLocked = false; // Step 9.1: a reopened camera starts with auto exposure again
+        lastExposureTime = null;
+        lastSensitivity = null;
         if (captureSession != null) { captureSession.close(); captureSession = null; }
         if (cameraDevice != null) releaseCamera(cameraDevice);
         // A new Surface is created each time the camera opens, so free the old one
@@ -274,12 +305,13 @@ public class CameraController {
         }
     }
 
-    // Sends the current focus to the camera by replacing the repeating request
-    private void applyFocus() {
+    // Step 9.1: Sends the current focus and exposure settings to the camera by replacing the repeating request
+    private void updatePreview() {
         // Preview not running yet, or already closed: nothing to update
         if (captureSession == null || previewRequestBuilder == null) return;
         try {
             previewRequestBuilder.set(CaptureRequest.LENS_FOCUS_DISTANCE, focusDiopters);
+            applyLockedSettings(previewRequestBuilder);
             // Replaces the old repeating request; the lens moves from the next frame on
             captureSession.setRepeatingRequest(previewRequestBuilder.build(), previewCaptureCallback, handler);
         } catch (CameraAccessException | IllegalStateException e) {
@@ -301,6 +333,8 @@ public class CameraController {
             builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
             builder.set(CaptureRequest.LENS_FOCUS_DISTANCE, focusDiopters);
             builder.set(CaptureRequest.JPEG_QUALITY, (byte) 95);
+            // Step 9.1: the same exposure as the preview (frozen during bracketing)
+            applyLockedSettings(builder);
             // Step 7.5: the sensor sits sideways in the phone; this tells the camera how to turn the photo
             // so it shows upright (assumes the phone is held upright, in portrait)
             builder.set(CaptureRequest.JPEG_ORIENTATION, sensorOrientation);
@@ -323,6 +357,30 @@ public class CameraController {
             buffer.get(jpeg);
             listener.onPhotoTaken(jpeg);
         }
+    }
+
+    // Step 9.1 + 9.2: Puts auto mode, or the frozen exposure + white balance, on an order form
+    private void applyLockedSettings(CaptureRequest.Builder builder) {
+        if (exposureLocked) {
+            // Auto exposure off: the camera uses exactly these values (needs MANUAL_SENSOR, checked in Stage 2)
+            builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF);
+            builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, lockedExposureTime);
+            builder.set(CaptureRequest.SENSOR_SENSITIVITY, lockedSensitivity);
+        } else {
+            builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON);
+        }
+        // Step 9.2: auto white balance keeps running, but its colour correction stays frozen while locked
+        builder.set(CaptureRequest.CONTROL_AWB_LOCK, exposureLocked);
+    }
+
+    // Step 9.1: Remembers the exposure time and ISO auto exposure used for a preview frame
+    private void rememberExposure(TotalCaptureResult result) {
+        // While locked, the frames carry our own values, so there is nothing new to learn
+        if (exposureLocked) return;
+        Long time = result.get(CaptureResult.SENSOR_EXPOSURE_TIME);
+        Integer iso = result.get(CaptureResult.SENSOR_SENSITIVITY);
+        if (time != null) lastExposureTime = time;
+        if (iso != null) lastSensitivity = iso;
     }
 
     // Step 8.2: Called for every preview frame; runs the waiting task once the lens is still at the new focus
