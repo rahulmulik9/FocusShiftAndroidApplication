@@ -6,6 +6,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.TextureView;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -291,6 +292,10 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
         showToast(getString(R.string.bracketing_stopped, frameIndex, message));
     }
 
+    // Step 9.7: The preview frame size is known: give the preview view the same shape (called on CameraThread)
+    @Override
+    public void onPreviewSize(int width, int height) { runOnUiThread(() -> fitPreview(width, height)); }
+
     // Shows where the lens really is and whether it is moving
     @Override
     public void onLensUpdate(float diopters, boolean moving) {
@@ -333,6 +338,17 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
     private void showProgress() {
         String text = getString(R.string.frame_progress, frameIndex + 1, focusSteps.length);
         runOnUiThread(() -> captureButton.setText(text));
+    }
+
+    // Step 9.7: Makes the preview as tall as the camera's shape needs for the screen width, so nothing is stretched
+    private void fitPreview(int frameWidth, int frameHeight) {
+        // Camera sizes are landscape (e.g. 1440 × 1080); on an upright phone the picture is turned, so it is taller than wide
+        float tallSide = Math.max(frameWidth, frameHeight);
+        float shortSide = Math.min(frameWidth, frameHeight);
+        ViewGroup.LayoutParams params = previewView.getLayoutParams();
+        params.height = Math.round(previewView.getWidth() * tallSide / shortSide);
+        // A new size makes Android lay the view out again
+        previewView.setLayoutParams(params);
     }
 
     // Step 9.4: Turns the three sliders and the capture button on or off (main thread only)

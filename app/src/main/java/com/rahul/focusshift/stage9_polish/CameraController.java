@@ -52,6 +52,9 @@ public class CameraController {
 
         // Step 6.5: A photo arrived as a complete JPEG file in memory
         void onPhotoTaken(byte[] jpeg);
+
+        // Step 9.7: The preview runs with frames of this size (landscape, as the sensor sees them)
+        void onPreviewSize(int width, int height);
     }
 
     private static final int MAX_PREVIEW_WIDTH = 1920;
@@ -279,14 +282,15 @@ public class CameraController {
     // Connects the open camera to the preview surface by creating a capture session
     private void createPreviewSession() {
         try {
-            previewSize = CameraInfo.choosePreviewSize(manager, cameraId, MAX_PREVIEW_WIDTH, MAX_PREVIEW_HEIGHT);
+            // Step 6.1 + 9.7: the photo size first, so the preview can get the same shape (4:3 on the Edge 30)
+            photoSize = CameraInfo.largestJpegSize(manager, cameraId);
+            previewSize = CameraInfo.choosePreviewSize(manager, cameraId, MAX_PREVIEW_WIDTH, MAX_PREVIEW_HEIGHT, photoSize);
             // The TextureView's buffer must match the camera's frame size
             texture.setDefaultBufferSize(previewSize.getWidth(), previewSize.getHeight());
             // The camera writes frames into a Surface, not directly into the TextureView
             previewSurface = new Surface(texture);
 
             // Step 6.1: a second inbox for full-size JPEG photos
-            photoSize = CameraInfo.largestJpegSize(manager, cameraId);
             sensorOrientation = CameraInfo.sensorOrientation(manager, cameraId);
             manualSensorSupported = CameraInfo.supportsManualSensor(manager, cameraId);
             // maxImages = 2: at most two photos waiting to be read at the same time
@@ -321,6 +325,8 @@ public class CameraController {
             captureSession.setRepeatingRequest(previewRequestBuilder.build(), previewCaptureCallback, handler);
             // Step 6.3: the session accepted both outputs (preview + photo)
             report(R.string.photo_output_ready, photoSize.getWidth(), photoSize.getHeight());
+            // Step 9.7: tell the screen the frame shape, so it can size the preview without stretching
+            listener.onPreviewSize(previewSize.getWidth(), previewSize.getHeight());
         } catch (CameraAccessException e) {
             fail(R.string.preview_failed, e.getMessage());
         }

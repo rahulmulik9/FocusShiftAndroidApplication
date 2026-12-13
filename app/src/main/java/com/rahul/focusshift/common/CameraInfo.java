@@ -54,6 +54,21 @@ public final class CameraInfo {
         return best != null ? best : sizes[0];
     }
 
+    // Step 9.7: Like choosePreviewSize, but only sizes with the same shape (aspect ratio) as `shape`, e.g. the photo
+    public static Size choosePreviewSize(CameraManager manager, String cameraId, int maxWidth, int maxHeight, Size shape) throws CameraAccessException {
+        StreamConfigurationMap map = manager.getCameraCharacteristics(cameraId).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+        Size[] sizes = map.getOutputSizes(SurfaceTexture.class);
+        Size best = null;
+        for (Size s : sizes) {
+            boolean fits = s.getWidth() <= maxWidth && s.getHeight() <= maxHeight;
+            // Same shape: width/height equal, compared by cross-multiplying (no rounding problems with fractions)
+            boolean sameShape = (long) s.getWidth() * shape.getHeight() == (long) s.getHeight() * shape.getWidth();
+            if (fits && sameShape && (best == null || area(s) > area(best))) best = s;
+        }
+        // No size with that shape: fall back to the normal choice
+        return best != null ? best : choosePreviewSize(manager, cameraId, maxWidth, maxHeight);
+    }
+
     // Step 6.1: Returns the largest JPEG photo size the camera supports
     public static Size largestJpegSize(CameraManager manager, String cameraId) throws CameraAccessException {
         StreamConfigurationMap map = manager.getCameraCharacteristics(cameraId).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
