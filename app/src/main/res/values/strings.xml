@@ -40,4 +40,9 @@
     <string name="open_stage6">Stage 6: Capture one photo</string>
     <string name="photo_size_ready">Preview ready. Photo size: %1$d × %2$d</string>
     <string name="photo_output_ready">Preview + photo output ready (%1$d × %2$d)</string>
+    <string name="camera_not_ready">Camera is not ready yet.</string>
+    <string name="photo_requested">Taking photo at %1$.2f diopters…</string>
+    <string name="photo_captured">Photo taken. Lens was at %1$.2f diopters.</string>
+    <string name="photo_failed">Photo failed: %1$s</string>
+    <string name="photo_received">Photo received: %1$.1f MB of JPEG data</string>
 </resources>

@@ -9,11 +9,13 @@ import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CaptureFailure;
 import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.CaptureResult;
 import android.hardware.camera2.TotalCaptureResult;
 import android.hardware.camera2.params.OutputConfiguration;
 import android.hardware.camera2.params.SessionConfiguration;
+import android.media.Image;
 import android.media.ImageReader;
 import android.os.Handler;
 import android.util.Size;
@@ -31,7 +33,7 @@ import java.util.List;
 /**
  * All Camera2 work for Stage 6: open the camera, show the preview, set manual focus, take a photo, close.
  *
- * The screen only calls open(), setFocus() and close(), and gets reports back through Listener.
+ * The screen only calls open(), setFocus(), takePhoto() and close(), and gets reports back through Listener.
  * Chain: open → onOpened → createPreviewSession → onConfigured → startPreview → frames + lens reports.
  */
 public class CameraController {
@@ -123,6 +125,21 @@ public class CameraController {
         public void onCaptureCompleted(@NonNull CameraCaptureSession session, @NonNull CaptureRequest request, @NonNull TotalCaptureResult result) { reportLens(result); }
     };
 
+    // Step 6.4: Receives the "receipt" of the photo request (once per photo)
+    private final CameraCaptureSession.CaptureCallback photoCaptureCallback = new CameraCaptureSession.CaptureCallback() {
+
+        // The photo was taken: report where the lens really was
+        @Override
+        public void onCaptureCompleted(@NonNull CameraCaptureSession session, @NonNull CaptureRequest request, @NonNull TotalCaptureResult result) {
+            Float lens = result.get(CaptureResult.LENS_FOCUS_DISTANCE);
+            report(R.string.photo_captured, lens != null ? lens : -1f);
+        }
+
+        // The camera could not take the photo
+        @Override
+        public void onCaptureFailed(@NonNull CameraCaptureSession session, @NonNull CaptureRequest request, @NonNull CaptureFailure failure) { report(R.string.photo_failed, "reason " + failure.getReason()); }
+    };
+
     // ===== Public API (called by the screen on the main thread) =====
 
     // Stores what the controller needs; the camera itself is opened later with open()
@@ -159,6 +176,13 @@ public class CameraController {
         handler.post(this::applyFocus);
     }
 
+    // Step 6.4: Takes one full-size JPEG photo at the current focus (what the preview shows)
+    public void takePhoto() {
+        if (handler == null) { report(R.string.camera_not_ready); return; }
+        // Run on CameraThread, like every other camera call
+        handler.post(this::capturePhoto);
+    }
+
     // Releases the session, the camera and the preview surface (in that order)
     public void close() {
         previewRequestBuilder = null;
@@ -187,6 +211,8 @@ public class CameraController {
             photoSize = CameraInfo.largestJpegSize(manager, cameraId);
             // maxImages = 2: at most two photos waiting to be read at the same time
             imageReader = ImageReader.newInstance(photoSize.getWidth(), photoSize.getHeight(), ImageFormat.JPEG, 2);
+            // Step 6.4 (temporary): empty the inbox so it never fills up; Step 6.5 reads the bytes instead
+            imageReader.setOnImageAvailableListener(this::discardPhoto, handler);
 
             // Step 6.3: the session must know ALL outputs in advance; each request later picks its own target
             List<OutputConfiguration> outputs = Arrays.asList(
@@ -232,6 +258,34 @@ public class CameraController {
             // IllegalStateException: the session was closed while this job was waiting
             report(R.string.preview_failed, e.getMessage());
         }
+    }
+
+    // Step 6.4: Builds a one-time "order form" for a full-size photo and sends it to the camera
+    private void capturePhoto() {
+        // The preview must be running: the session and camera exist only then
+        if (captureSession == null || cameraDevice == null) { report(R.string.camera_not_ready); return; }
+        try {
+            // STILL_CAPTURE template: settings tuned for the best single photo (not for speed)
+            CaptureRequest.Builder builder = cameraDevice.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
+            // Only the photo inbox: this request does not send anything to the screen
+            builder.addTarget(imageReader.getSurface());
+            // Same manual focus as the preview, so the photo matches what the user sees
+            builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
+            builder.set(CaptureRequest.LENS_FOCUS_DISTANCE, focusDiopters);
+            builder.set(CaptureRequest.JPEG_QUALITY, (byte) 95);
+            // capture = once (setRepeatingRequest = again and again); the preview keeps running alongside
+            captureSession.capture(builder.build(), photoCaptureCallback, handler);
+            report(R.string.photo_requested, focusDiopters);
+        } catch (CameraAccessException | IllegalStateException e) {
+            report(R.string.photo_failed, e.getMessage());
+        }
+    }
+
+    // Step 6.4 (temporary): Takes the photo out of the inbox and throws it away
+    private void discardPhoto(ImageReader reader) {
+        Image image = reader.acquireLatestImage();
+        // Every Image must be closed, or the inbox stays full and the camera stops delivering photos
+        if (image != null) image.close();
     }
 
     // Reads where the lens was for one frame and reports it, but only when something changed

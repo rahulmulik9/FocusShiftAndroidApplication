@@ -26,7 +26,7 @@ import com.rahul.focusshift.common.SurfaceReadyListener;
  * Flow: surface ready → permission OK → camera.open(...) → live preview with manual focus.
  * Start or end slider moves → lens moves there, so the user sees that focus point.
  * Frames slider sets how many photos the bracketing will take.
- * Capture button checks the settings and shows the bracketing plan (taking photos comes in Stage 6).
+ * Capture button checks the settings and takes one photo at the focus the preview shows.
  * Leaving the screen → camera.close().
  */
 public class Stage6CaptureActivity extends AppCompatActivity implements CameraController.Listener {
@@ -147,14 +147,13 @@ public class Stage6CaptureActivity extends AppCompatActivity implements CameraCo
         framesLabel.setText(getString(R.string.frames_count, frameCount));
     }
 
-    // Step 5.4 + 5.5: The capture button was tapped: check the settings, then show the plan (photos come in Stage 6)
+    // Step 5.5 + 6.4: The capture button was tapped: check the settings, then take one photo at the current focus
     private void onCaptureClicked() {
         // Step 5.5: stop here and explain the problem if the settings can't work
         int problem = checkSettings();
         if (problem != 0) { showText(getString(problem)); return; }
-        // Focus steps are evenly spaced in diopters: frameCount photos means frameCount - 1 gaps
-        float step = (endDiopters - startDiopters) / (frameCount - 1);
-        showText(getString(R.string.capture_plan, frameCount, dioptersToText(startDiopters), dioptersToText(endDiopters), Math.abs(step)));
+        // Step 6.4: one photo for now; Stage 8 will take frameCount photos from start to end
+        camera.takePhoto();
     }
 
     // Step 5.5: Checks the bracketing settings; returns the string id of the problem, or 0 if everything is fine
