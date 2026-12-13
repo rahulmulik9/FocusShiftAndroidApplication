@@ -135,9 +135,8 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
     // Releases the camera, then stops its thread, when the screen is hidden
     @Override
     protected void onStop() {
-        // Step 8.4: leaving the screen stops a running bracketing (the frames saved so far stay)
-        bracketing = false;
-        resetCaptureButton();
+        // Step 8.4 + 9.4: leaving the screen stops a running bracketing (the frames saved so far stay)
+        if (bracketing) finishBracketing();
         camera.close();
         cameraThread.stop();
         super.onStop();
@@ -188,6 +187,8 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
         bracketing = true;
         // Step 9.1 + 9.2: freeze exposure, ISO and white balance, so every frame has the same brightness and colours
         camera.lockSettings(true);
+        // Step 9.4: no slider changes or second taps while the loop runs (we are on the main thread here)
+        setControlsEnabled(false);
         // Step 9.3: "Frame 1 of N"
         showProgress();
         // Step 8.2 + 8.3: move the lens to the first step, wait until it is still, then take the photo there
@@ -205,13 +206,21 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
             // Same as the first frame: move, wait until still, take the photo
             camera.moveLensAndWait(focusSteps[frameIndex], camera::takePhoto);
         } else {
-            bracketing = false;
-            // Step 9.1 + 9.2: back to auto exposure and white balance for the live preview
-            camera.lockSettings(false);
-            resetCaptureButton();
+            finishBracketing();
             showText(getString(R.string.bracketing_done, focusSteps.length, sessionFolder));
             showToast(getString(R.string.bracketing_done, focusSteps.length, sessionFolder));
         }
+    }
+
+    // Step 9.4: Ends the loop (done, failed or screen left): auto settings back, controls back, "Capture" label back
+    private void finishBracketing() {
+        bracketing = false;
+        // Step 9.1 + 9.2: back to auto exposure and white balance for the live preview
+        camera.lockSettings(false);
+        runOnUiThread(() -> {
+            captureButton.setText(R.string.capture);
+            setControlsEnabled(true);
+        });
     }
 
     // Step 5.5: Checks the bracketing settings; returns the string id of the problem, or 0 if everything is fine
@@ -245,9 +254,7 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
             showText(getString(R.string.photo_saved, sessionFolder, fileName));
         } catch (IOException e) {
             // Step 8.4: a frame that can't be saved stops the loop (no point in continuing with gaps)
-            bracketing = false;
-            camera.lockSettings(false);
-            resetCaptureButton();
+            finishBracketing();
             showText(getString(R.string.save_failed, e.getMessage()));
             return;
         }
@@ -275,8 +282,13 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
         runOnUiThread(() -> captureButton.setText(text));
     }
 
-    // Step 9.3: Puts the normal "Capture" label back on the button
-    private void resetCaptureButton() { runOnUiThread(() -> captureButton.setText(R.string.capture)); }
+    // Step 9.4: Turns the three sliders and the capture button on or off (main thread only)
+    private void setControlsEnabled(boolean enabled) {
+        startSeekBar.setEnabled(enabled);
+        endSeekBar.setEnabled(enabled);
+        framesSeekBar.setEnabled(enabled);
+        captureButton.setEnabled(enabled);
+    }
 
     // Shows a message from any thread by switching to the main thread
     private void showText(String text) { runOnUiThread(() -> infoText.setText(text)); }
