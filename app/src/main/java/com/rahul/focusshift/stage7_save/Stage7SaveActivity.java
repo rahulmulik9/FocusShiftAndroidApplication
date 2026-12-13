@@ -5,6 +5,7 @@ import android.os.Bundle;
 import android.view.TextureView;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
@@ -199,6 +200,8 @@ public class Stage7SaveActivity extends AppCompatActivity implements CameraContr
         try {
             photoSaver.save(jpeg, sessionFolder, fileName);
             showText(getString(R.string.photo_saved, sessionFolder, fileName));
+            // Step 7.4: a short popup, so the user notices the save even without reading the status line
+            showToast(getString(R.string.toast_saved, sessionFolder));
         } catch (IOException e) {
             showText(getString(R.string.save_failed, e.getMessage()));
         }
@@ -220,4 +223,7 @@ public class Stage7SaveActivity extends AppCompatActivity implements CameraContr
 
     // Shows a message from any thread by switching to the main thread
     private void showText(String text) { runOnUiThread(() -> infoText.setText(text)); }
+
+    // Step 7.4: Shows a short popup message from any thread (Toasts, like views, need the main thread)
+    private void showToast(String text) { runOnUiThread(() -> Toast.makeText(this, text, Toast.LENGTH_SHORT).show()); }
 }

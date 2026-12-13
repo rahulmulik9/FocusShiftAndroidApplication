@@ -48,4 +48,5 @@
     <string name="open_stage7">Stage 7: Save photo</string>
     <string name="photo_saved">Saved: Pictures/%1$s/%2$s</string>
     <string name="save_failed">Saving failed: %1$s</string>
+    <string name="toast_saved">Photo saved in %1$s</string>
 </resources>
