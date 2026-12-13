@@ -17,6 +17,7 @@ import com.rahul.focusshift.R;
 import com.rahul.focusshift.common.CameraInfo;
 import com.rahul.focusshift.common.CameraPermission;
 import com.rahul.focusshift.common.CameraThread;
+import com.rahul.focusshift.common.FocusSteps;
 import com.rahul.focusshift.common.PhotoSaver;
 import com.rahul.focusshift.common.SeekBarChangeAdapter;
 import com.rahul.focusshift.common.SurfaceReadyListener;
@@ -65,6 +66,7 @@ public class Stage8BracketingActivity extends AppCompatActivity implements Camer
     private float startDiopters;      // start (nearest) focus for bracketing, in diopters
     private float endDiopters;        // end (farthest) focus for bracketing, in diopters
     private int frameCount;           // how many photos to take between start and end (2..50)
+    private float[] focusSteps;       // Step 8.1: focus value (diopters) for every frame, start → end
     private volatile String sessionFolder = PHOTO_FOLDER;   // Step 7.3: folder of the current capture, e.g. FocusStack/session_…
 
     // Helpers (CameraPermission must be a field: it registers the popup before the screen starts)
@@ -160,15 +162,14 @@ public class Stage8BracketingActivity extends AppCompatActivity implements Camer
         framesLabel.setText(getString(R.string.frames_count, frameCount));
     }
 
-    // Step 5.5 + 6.4: The capture button was tapped: check the settings, then take one photo at the current focus
+    // Step 5.5 + 8.1: The capture button was tapped: check the settings, then work out the focus for every frame
     private void onCaptureClicked() {
         // Step 5.5: stop here and explain the problem if the settings can't work
         int problem = checkSettings();
         if (problem != 0) { showText(getString(problem)); return; }
-        // Step 7.3: every capture gets its own folder (Stage 8 will put all its frames in there)
-        sessionFolder = PHOTO_FOLDER + "/" + newSessionFolderName();
-        // Step 6.4: one photo for now; Stage 8 will take frameCount photos from start to end
-        camera.takePhoto();
+        // Step 8.1: the focus value for every frame, from start to end (photos come back in Step 8.3)
+        focusSteps = FocusSteps.compute(startDiopters, endDiopters, frameCount);
+        showText(getString(R.string.focus_steps, frameCount, FocusSteps.toText(focusSteps)));
     }
 
     // Step 5.5: Checks the bracketing settings; returns the string id of the problem, or 0 if everything is fine
