@@ -67,6 +67,8 @@ public class Stage8BracketingActivity extends AppCompatActivity implements Camer
     private float endDiopters;        // end (farthest) focus for bracketing, in diopters
     private int frameCount;           // how many photos to take between start and end (2..50)
     private float[] focusSteps;       // Step 8.1: focus value (diopters) for every frame, start → end
+    private volatile int frameIndex;          // Step 8.4: which frame is being taken now (0 = first)
+    private volatile boolean bracketing;      // Step 8.4: true while the loop is running
     private volatile String sessionFolder = PHOTO_FOLDER;   // Step 7.3: folder of the current capture, e.g. FocusStack/session_…
 
     // Helpers (CameraPermission must be a field: it registers the popup before the screen starts)
@@ -129,6 +131,8 @@ public class Stage8BracketingActivity extends AppCompatActivity implements Camer
     // Releases the camera, then stops its thread, when the screen is hidden
     @Override
     protected void onStop() {
+        // Step 8.4: leaving the screen stops a running bracketing (the frames saved so far stay)
+        bracketing = false;
         camera.close();
         cameraThread.stop();
         super.onStop();
@@ -162,8 +166,10 @@ public class Stage8BracketingActivity extends AppCompatActivity implements Camer
         framesLabel.setText(getString(R.string.frames_count, frameCount));
     }
 
-    // Step 5.5 + 8.1–8.3: The capture button was tapped: check the settings, work out the focus steps, photograph the first
+    // Step 5.5 + 8.1–8.4: The capture button was tapped: check the settings, work out the focus steps, start the loop
     private void onCaptureClicked() {
+        // Step 8.4: one bracketing at a time
+        if (bracketing) { showText(getString(R.string.bracketing_busy)); return; }
         // Step 5.5: stop here and explain the problem if the settings can't work
         int problem = checkSettings();
         if (problem != 0) { showText(getString(problem)); return; }
@@ -172,8 +178,26 @@ public class Stage8BracketingActivity extends AppCompatActivity implements Camer
         showText(getString(R.string.focus_steps, frameCount, FocusSteps.toText(focusSteps)));
         // Step 7.3: every capture gets its own folder
         sessionFolder = PHOTO_FOLDER + "/" + newSessionFolderName();
+        // Step 8.4: start the loop at the first frame; onPhotoTaken moves on to the next one
+        frameIndex = 0;
+        bracketing = true;
         // Step 8.2 + 8.3: move the lens to the first step, wait until it is still, then take the photo there
         camera.moveLensAndWait(focusSteps[0], camera::takePhoto);
+    }
+
+    // Step 8.4: Moves on to the next focus step, or finishes when every frame is taken (runs on CameraThread)
+    private void nextFrame() {
+        // The screen was left meanwhile: stop here
+        if (!bracketing) return;
+        frameIndex++;
+        if (frameIndex < focusSteps.length) {
+            // Same as the first frame: move, wait until still, take the photo
+            camera.moveLensAndWait(focusSteps[frameIndex], camera::takePhoto);
+        } else {
+            bracketing = false;
+            showText(getString(R.string.bracketing_done, focusSteps.length, sessionFolder));
+            showToast(getString(R.string.bracketing_done, focusSteps.length, sessionFolder));
+        }
     }
 
     // Step 5.5: Checks the bracketing settings; returns the string id of the problem, or 0 if everything is fine
@@ -197,7 +221,7 @@ public class Stage8BracketingActivity extends AppCompatActivity implements Camer
         runOnUiThread(() -> lensText.setText(text));
     }
 
-    // Step 7.1 + 7.3: A photo arrived: save it into the session folder and show the result (runs on CameraThread, not the UI thread)
+    // Step 7.1 + 7.3 + 8.4: A photo arrived: save it into the session folder, then continue the loop (runs on CameraThread)
     @Override
     public void onPhotoTaken(byte[] jpeg) {
         // The time in milliseconds makes every file name unique
@@ -205,11 +229,14 @@ public class Stage8BracketingActivity extends AppCompatActivity implements Camer
         try {
             photoSaver.save(jpeg, sessionFolder, fileName);
             showText(getString(R.string.photo_saved, sessionFolder, fileName));
-            // Step 7.4: a short popup, so the user notices the save even without reading the status line
-            showToast(getString(R.string.toast_saved, sessionFolder));
         } catch (IOException e) {
+            // Step 8.4: a frame that can't be saved stops the loop (no point in continuing with gaps)
+            bracketing = false;
             showText(getString(R.string.save_failed, e.getMessage()));
+            return;
         }
+        // Step 8.4: this frame is saved, so start the next one (the Toast now comes once, at the end)
+        nextFrame();
     }
 
     // ===== Helpers =====
