@@ -51,4 +51,11 @@
         android:layout_marginHorizontal="16dp"
         android:text="@string/open_stage6" />
 
+    <Button
+        android:id="@+id/stage7Button"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:text="@string/open_stage7" />
+
 </LinearLayout>

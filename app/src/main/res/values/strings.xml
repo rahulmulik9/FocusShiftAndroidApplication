@@ -45,4 +45,5 @@
     <string name="photo_captured">Photo taken. Lens was at %1$.2f diopters.</string>
     <string name="photo_failed">Photo failed: %1$s</string>
     <string name="photo_received">Photo received: %1$.1f MB of JPEG data</string>
+    <string name="open_stage7">Stage 7: Save photo</string>
 </resources>

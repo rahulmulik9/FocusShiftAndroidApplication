@@ -47,6 +47,10 @@
             android:name=".stage6_capture.Stage6CaptureActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".stage7_save.Stage7SaveActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>
