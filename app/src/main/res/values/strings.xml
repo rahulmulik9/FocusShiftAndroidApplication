@@ -62,4 +62,9 @@
     <string name="frame_progress">Frame %1$d of %2$d</string>
     <string name="photo_timeout">The camera did not deliver the photo.</string>
     <string name="bracketing_stopped">Bracketing stopped after %1$d frames: %2$s</string>
+    <string name="open_settings">Open settings</string>
+    <string name="permission_needed">FocusShift needs the camera. Tap “Open settings” and allow Camera.</string>
+    <string name="unsupported_no_camera">This phone has no back camera that apps can use.</string>
+    <string name="unsupported_manual_focus">This phone’s camera can’t focus manually, so focus bracketing isn’t possible.</string>
+    <string name="settings_locked_wb_only">Locked: white balance (exposure stays automatic on this phone)</string>
 </resources>

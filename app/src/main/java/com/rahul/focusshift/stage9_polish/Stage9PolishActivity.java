@@ -1,7 +1,10 @@
 package com.rahul.focusshift.stage9_polish;
 
+import android.content.Intent;
 import android.hardware.camera2.CameraManager;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.TextureView;
 import android.widget.Button;
 import android.widget.SeekBar;
@@ -72,6 +75,10 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
     private float[] focusSteps;       // Step 8.1: focus value (diopters) for every frame, start → end
     private volatile int frameIndex;          // Step 8.4: which frame is being taken now (0 = first)
     private volatile boolean bracketing;      // Step 8.4: true while the loop is running
+
+    // Step 9.6: what the screen can do right now
+    private int unsupportedReason;            // string id of why this phone can't do bracketing, 0 = supported
+    private boolean needsPermission;          // true: the camera permission was denied, the button opens Settings
     private volatile String sessionFolder = PHOTO_FOLDER;   // Step 7.3: folder of the current capture, e.g. FocusStack/session_…
 
     // Helpers (CameraPermission must be a field: it registers the popup before the screen starts)
@@ -121,6 +128,13 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
         // Step 5.4 + 9.3: the capture button (kept as a field, because its label shows the progress)
         captureButton = findViewById(R.id.captureButton);
         captureButton.setOnClickListener(v -> onCaptureClicked());
+
+        // Step 9.6: phones that can't move the lens get an explanation and locked controls (the preview still works)
+        unsupportedReason = checkDeviceSupport(manager);
+        if (unsupportedReason != 0) {
+            setControlsEnabled(false);
+            showText(getString(unsupportedReason));
+        }
     }
 
     // Starts the camera thread, and reopens the camera when coming back to the screen
@@ -145,10 +159,38 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
     // ===== Actions =====
 
     // Permission is granted: open the camera and show its preview
-    private void openCamera() { camera.open(cameraId, previewView.getSurfaceTexture(), cameraThread.getHandler()); }
+    private void openCamera() {
+        // Step 9.6: coming back from Settings with the permission allowed: normal controls again
+        if (needsPermission) {
+            needsPermission = false;
+            captureButton.setText(R.string.capture);
+            if (unsupportedReason == 0) setControlsEnabled(true);
+        }
+        camera.open(cameraId, previewView.getSurfaceTexture(), cameraThread.getHandler());
+    }
 
-    // The user said no to the permission popup
-    private void onPermissionDenied() { showText(getString(R.string.camera_permission_denied)); }
+    // Step 9.6: The user said no to the permission popup: explain, and turn the button into "Open settings"
+    private void onPermissionDenied() {
+        needsPermission = true;
+        setControlsEnabled(false);
+        // The button stays usable: it is the way to fix the problem
+        captureButton.setEnabled(true);
+        captureButton.setText(R.string.open_settings);
+        showText(getString(R.string.permission_needed));
+    }
+
+    // Step 9.6: Opens this app's page in the phone's Settings, where the user can allow the camera
+    private void openAppSettings() {
+        Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null));
+        startActivity(intent);
+    }
+
+    // Step 9.6: Returns the string id of why this phone can't do focus bracketing, or 0 if it can
+    private int checkDeviceSupport(CameraManager manager) {
+        if (cameraId == null) return R.string.unsupported_no_camera;
+        if (!CameraInfo.supportsManualFocus(manager, cameraId)) return R.string.unsupported_manual_focus;
+        return 0;
+    }
 
     // Step 5.1: The start slider moved: remember the start focus, show it, and move the lens there
     private void onStartSliderMoved(int progress) {
@@ -172,6 +214,8 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
 
     // Step 5.5 + 8.1–8.4: The capture button was tapped: check the settings, work out the focus steps, start the loop
     private void onCaptureClicked() {
+        // Step 9.6: without permission, the button leads to Settings instead
+        if (needsPermission) { openAppSettings(); return; }
         // Step 8.4: one bracketing at a time
         if (bracketing) { showText(getString(R.string.bracketing_busy)); return; }
         // Step 5.5: stop here and explain the problem if the settings can't work

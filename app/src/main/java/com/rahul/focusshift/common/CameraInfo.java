@@ -74,6 +74,38 @@ public final class CameraInfo {
         }
     }
 
+    // Step 9.6: Returns true if the app can move the lens itself (not fixed focus, and autofocus can be switched off)
+    public static boolean supportsManualFocus(CameraManager manager, String cameraId) {
+        if (cameraId == null) return false;
+        try {
+            CameraCharacteristics chars = manager.getCameraCharacteristics(cameraId);
+            Float minFocus = chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
+            boolean lensMoves = minFocus != null && minFocus > 0f;
+            boolean afOff = contains(chars.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES), CameraCharacteristics.CONTROL_AF_MODE_OFF);
+            return lensMoves && afOff;
+        } catch (CameraAccessException e) {
+            return false;
+        }
+    }
+
+    // Step 9.6: Returns true if the app may set exposure time and ISO itself (the MANUAL_SENSOR capability)
+    public static boolean supportsManualSensor(CameraManager manager, String cameraId) {
+        if (cameraId == null) return false;
+        try {
+            int[] caps = manager.getCameraCharacteristics(cameraId).get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES);
+            return contains(caps, CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR);
+        } catch (CameraAccessException e) {
+            return false;
+        }
+    }
+
+    // Step 9.6: Returns true if the array contains the value (some cameras return null instead of an empty array)
+    private static boolean contains(int[] array, int value) {
+        if (array == null) return false;
+        for (int item : array) if (item == value) return true;
+        return false;
+    }
+
     // Returns the number of pixels in a size
     private static int area(Size s) { return s.getWidth() * s.getHeight(); }
 }

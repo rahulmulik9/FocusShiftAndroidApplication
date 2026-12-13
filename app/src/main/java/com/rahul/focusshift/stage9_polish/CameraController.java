@@ -94,7 +94,8 @@ public class CameraController {
     // Step 9.1: exposure lock (only used on CameraThread)
     private Long lastExposureTime;       // exposure time (nanoseconds) of the newest preview frame, chosen by auto exposure
     private Integer lastSensitivity;     // ISO of the newest preview frame, chosen by auto exposure
-    private boolean exposureLocked;      // true: use lockedExposureTime + lockedSensitivity for every frame
+    private boolean settingsLocked;      // true: exposure (if possible) and white balance are frozen
+    private boolean manualSensorSupported;   // Step 9.6: false on phones without MANUAL_SENSOR: exposure can't be frozen
     private long lockedExposureTime;
     private int lockedSensitivity;
 
@@ -228,15 +229,20 @@ public class CameraController {
         if (handler == null) return;
         handler.post(() -> {
             if (lock) {
-                // Auto exposure has not reported values yet (preview just started)
-                if (lastExposureTime == null || lastSensitivity == null) { report(R.string.exposure_lock_failed); return; }
-                lockedExposureTime = lastExposureTime;
-                lockedSensitivity = lastSensitivity;
-                exposureLocked = true;
-                // Shown as a fraction of a second, e.g. 1/50 s
-                report(R.string.settings_locked, Math.round(1_000_000_000.0 / lockedExposureTime), lockedSensitivity);
+                if (manualSensorSupported) {
+                    // Auto exposure has not reported values yet (preview just started)
+                    if (lastExposureTime == null || lastSensitivity == null) { report(R.string.exposure_lock_failed); return; }
+                    lockedExposureTime = lastExposureTime;
+                    lockedSensitivity = lastSensitivity;
+                    // Shown as a fraction of a second, e.g. 1/50 s
+                    report(R.string.settings_locked, Math.round(1_000_000_000.0 / lockedExposureTime), lockedSensitivity);
+                } else {
+                    // Step 9.6: without MANUAL_SENSOR only white balance can be frozen; exposure stays automatic
+                    report(R.string.settings_locked_wb_only);
+                }
+                settingsLocked = true;
             } else {
-                exposureLocked = false;
+                settingsLocked = false;
             }
             updatePreview();
         });
@@ -253,7 +259,7 @@ public class CameraController {
     public void close() {
         previewRequestBuilder = null;
         onLensSettled = null;   // Step 8.2: nobody waits for a lens that is being closed
-        exposureLocked = false; // Step 9.1: a reopened camera starts with auto exposure again
+        settingsLocked = false; // Step 9.1: a reopened camera starts with auto exposure again
         lastExposureTime = null;
         lastSensitivity = null;
         if (captureSession != null) { captureSession.close(); captureSession = null; }
@@ -282,6 +288,7 @@ public class CameraController {
             // Step 6.1: a second inbox for full-size JPEG photos
             photoSize = CameraInfo.largestJpegSize(manager, cameraId);
             sensorOrientation = CameraInfo.sensorOrientation(manager, cameraId);
+            manualSensorSupported = CameraInfo.supportsManualSensor(manager, cameraId);
             // maxImages = 2: at most two photos waiting to be read at the same time
             imageReader = ImageReader.newInstance(photoSize.getWidth(), photoSize.getHeight(), ImageFormat.JPEG, 2);
             // Step 6.5: when a photo lands in the inbox, read it on CameraThread
@@ -379,8 +386,9 @@ public class CameraController {
 
     // Step 9.1 + 9.2: Puts auto mode, or the frozen exposure + white balance, on an order form
     private void applyLockedSettings(CaptureRequest.Builder builder) {
-        if (exposureLocked) {
-            // Auto exposure off: the camera uses exactly these values (needs MANUAL_SENSOR, checked in Stage 2)
+        // Step 9.6: exposure is only frozen on phones that allow manual exposure (MANUAL_SENSOR)
+        if (settingsLocked && manualSensorSupported) {
+            // Auto exposure off: the camera uses exactly these values
             builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF);
             builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, lockedExposureTime);
             builder.set(CaptureRequest.SENSOR_SENSITIVITY, lockedSensitivity);
@@ -388,13 +396,13 @@ public class CameraController {
             builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON);
         }
         // Step 9.2: auto white balance keeps running, but its colour correction stays frozen while locked
-        builder.set(CaptureRequest.CONTROL_AWB_LOCK, exposureLocked);
+        builder.set(CaptureRequest.CONTROL_AWB_LOCK, settingsLocked);
     }
 
     // Step 9.1: Remembers the exposure time and ISO auto exposure used for a preview frame
     private void rememberExposure(TotalCaptureResult result) {
         // While locked, the frames carry our own values, so there is nothing new to learn
-        if (exposureLocked) return;
+        if (settingsLocked) return;
         Long time = result.get(CaptureResult.SENSOR_EXPOSURE_TIME);
         Integer iso = result.get(CaptureResult.SENSOR_SENSITIVITY);
         if (time != null) lastExposureTime = time;
