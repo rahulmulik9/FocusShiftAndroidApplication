@@ -18,15 +18,16 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.FocusShift">
         <activity
-            android:name=".MainActivity"
-            android:exported="true"
-            android:windowSoftInputMode="adjustResize">
+            android:name=".stage9_polish.Stage9PolishActivity"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".MainActivity"
+            android:exported="false" />
         <activity
             android:name=".stage2_check.Stage2CheckActivity"
             android:exported="false"
@@ -55,10 +56,7 @@
             android:name=".stage8_bracketing.Stage8BracketingActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
-        <activity
-            android:name=".stage9_polish.Stage9PolishActivity"
-            android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
+
     </application>
 
 </manifest>
