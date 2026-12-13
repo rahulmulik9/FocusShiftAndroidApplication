@@ -21,6 +21,8 @@ import com.rahul.focusshift.common.SeekBarChangeAdapter;
 import com.rahul.focusshift.common.SurfaceReadyListener;
 
 import java.io.IOException;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 
 /**
  * Stage 7 – Save to storage (starts as a copy of Stage 6). This class is the screen only.
@@ -38,6 +40,8 @@ public class Stage7SaveActivity extends AppCompatActivity implements CameraContr
     private static final float MIN_FOCUS_GAP = 0.05f;
     // Step 7.1: photos are saved in Pictures/FocusStack
     private static final String PHOTO_FOLDER = "FocusStack";
+    // Step 7.3: session folder names look like "session_20261213_154210"
+    private static final DateTimeFormatter SESSION_TIME = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss");
 
     // Views
     private TextureView previewView;
@@ -60,6 +64,7 @@ public class Stage7SaveActivity extends AppCompatActivity implements CameraContr
     private float startDiopters;      // start (nearest) focus for bracketing, in diopters
     private float endDiopters;        // end (farthest) focus for bracketing, in diopters
     private int frameCount;           // how many photos to take between start and end (2..50)
+    private volatile String sessionFolder = PHOTO_FOLDER;   // Step 7.3: folder of the current capture, e.g. FocusStack/session_…
 
     // Helpers (CameraPermission must be a field: it registers the popup before the screen starts)
     private final CameraThread cameraThread = new CameraThread();
@@ -159,6 +164,8 @@ public class Stage7SaveActivity extends AppCompatActivity implements CameraContr
         // Step 5.5: stop here and explain the problem if the settings can't work
         int problem = checkSettings();
         if (problem != 0) { showText(getString(problem)); return; }
+        // Step 7.3: every capture gets its own folder (Stage 8 will put all its frames in there)
+        sessionFolder = PHOTO_FOLDER + "/" + newSessionFolderName();
         // Step 6.4: one photo for now; Stage 8 will take frameCount photos from start to end
         camera.takePhoto();
     }
@@ -184,14 +191,14 @@ public class Stage7SaveActivity extends AppCompatActivity implements CameraContr
         runOnUiThread(() -> lensText.setText(text));
     }
 
-    // Step 7.1: A photo arrived: save it to Pictures/FocusStack and show the result (runs on CameraThread, not the UI thread)
+    // Step 7.1 + 7.3: A photo arrived: save it into the session folder and show the result (runs on CameraThread, not the UI thread)
     @Override
     public void onPhotoTaken(byte[] jpeg) {
         // The time in milliseconds makes every file name unique
         String fileName = "photo_" + System.currentTimeMillis() + ".jpg";
         try {
-            photoSaver.save(jpeg, PHOTO_FOLDER, fileName);
-            showText(getString(R.string.photo_saved, PHOTO_FOLDER, fileName));
+            photoSaver.save(jpeg, sessionFolder, fileName);
+            showText(getString(R.string.photo_saved, sessionFolder, fileName));
         } catch (IOException e) {
             showText(getString(R.string.save_failed, e.getMessage()));
         }
@@ -207,6 +214,9 @@ public class Stage7SaveActivity extends AppCompatActivity implements CameraContr
         if (diopters <= 0f) return getString(R.string.distance_infinity);
         return getString(R.string.distance_cm, 100f / diopters);
     }
+
+    // Step 7.3: Returns a new session folder name from the current date and time
+    private static String newSessionFolderName() { return "session_" + LocalDateTime.now().format(SESSION_TIME); }
 
     // Shows a message from any thread by switching to the main thread
     private void showText(String text) { runOnUiThread(() -> infoText.setText(text)); }
