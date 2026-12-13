@@ -20,12 +20,13 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- All controls and texts, directly below the preview (they never cover it) -->
+    <!-- All controls: fill the whole space between the preview and the bottom of the screen (they never cover the preview) -->
     <LinearLayout
         android:layout_width="0dp"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
         android:orientation="vertical"
         android:padding="12dp"
+        app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/previewView">
@@ -102,14 +103,6 @@
 
         </LinearLayout>
 
-        <!-- Step 5.4 – Capture button (label shows progress while capturing) -->
-        <Button
-            android:id="@+id/captureButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/capture" />
-
         <!-- Status messages from the camera -->
         <TextView
             android:id="@+id/infoText"
@@ -126,6 +119,20 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:textColor="#FFFFFF" />
+
+        <!-- Invisible "spring": takes all spare height and pushes the button to the bottom -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <!-- Step 5.4 – Capture button, big and at the bottom where the thumb is (label shows progress) -->
+        <Button
+            android:id="@+id/captureButton"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:text="@string/capture"
+            android:textSize="18sp" />
 
     </LinearLayout>
 
