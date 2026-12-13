@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/main"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000"
+    tools:context=".stage9_polish.Stage9PolishActivity">
+
+    <!-- Bottom layer: the live camera image, full screen -->
+    <TextureView
+        android:id="@+id/previewView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <!-- Top layer: all controls and texts, stacked at the bottom, semi-transparent -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="#80000000"
+        android:orientation="vertical"
+        android:padding="12dp">
+
+        <!-- Step 5.1 – Start focus: label + slider (starts left = closest) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/startLabel"
+                android:layout_width="110dp"
+                android:layout_height="wrap_content"
+                android:textColor="#FFFFFF" />
+
+            <SeekBar
+                android:id="@+id/startSeekBar"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:max="1000"
+                android:progress="0" />
+
+        </LinearLayout>
+
+        <!-- Step 5.2 – End focus: label + slider (starts right = infinity) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/endLabel"
+                android:layout_width="110dp"
+                android:layout_height="wrap_content"
+                android:textColor="#FFFFFF" />
+
+            <SeekBar
+                android:id="@+id/endSeekBar"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:max="1000"
+                android:progress="1000" />
+
+        </LinearLayout>
+
+        <!-- Step 5.3 – Frame count: label + slider (2 to 50 photos, default 10) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/framesLabel"
+                android:layout_width="110dp"
+                android:layout_height="wrap_content"
+                android:textColor="#FFFFFF" />
+
+            <SeekBar
+                android:id="@+id/framesSeekBar"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:min="2"
+                android:max="50"
+                android:progress="10" />
+
+        </LinearLayout>
+
+        <!-- Step 5.4 – Capture button (shows the plan for now; takes photos from Stage 6) -->
+        <Button
+            android:id="@+id/captureButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/capture" />
+
+        <!-- Status messages from the camera and the capture plan -->
+        <TextView
+            android:id="@+id/infoText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/preview_waiting"
+            android:textColor="#FFFFFF" />
+
+        <!-- Where the lens really is (moving / stationary) -->
+        <TextView
+            android:id="@+id/lensText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="#FFFFFF" />
+
+    </LinearLayout>
+
+</FrameLayout>

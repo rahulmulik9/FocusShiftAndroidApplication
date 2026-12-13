@@ -55,6 +55,10 @@
             android:name=".stage8_bracketing.Stage8BracketingActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".stage9_polish.Stage9PolishActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>

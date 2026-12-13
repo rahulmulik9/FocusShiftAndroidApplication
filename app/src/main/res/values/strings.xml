@@ -55,4 +55,5 @@
     <string name="lens_settle_timeout">Lens did not report stationary in time; continuing.</string>
     <string name="bracketing_busy">Bracketing is already running…</string>
     <string name="bracketing_done">Done: %1$d frames saved in Pictures/%2$s</string>
+    <string name="open_stage9">Stage 9: Polished bracketing</string>
 </resources>
