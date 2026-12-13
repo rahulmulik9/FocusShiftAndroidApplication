@@ -46,4 +46,6 @@
     <string name="photo_failed">Photo failed: %1$s</string>
     <string name="photo_received">Photo received: %1$.1f MB of JPEG data</string>
     <string name="open_stage7">Stage 7: Save photo</string>
+    <string name="photo_saved">Saved: Pictures/%1$s/%2$s</string>
+    <string name="save_failed">Saving failed: %1$s</string>
 </resources>

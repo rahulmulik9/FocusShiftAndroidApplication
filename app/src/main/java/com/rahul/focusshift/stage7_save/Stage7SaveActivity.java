@@ -16,8 +16,11 @@ import com.rahul.focusshift.R;
 import com.rahul.focusshift.common.CameraInfo;
 import com.rahul.focusshift.common.CameraPermission;
 import com.rahul.focusshift.common.CameraThread;
+import com.rahul.focusshift.common.PhotoSaver;
 import com.rahul.focusshift.common.SeekBarChangeAdapter;
 import com.rahul.focusshift.common.SurfaceReadyListener;
+
+import java.io.IOException;
 
 /**
  * Stage 7 – Save to storage (starts as a copy of Stage 6). This class is the screen only.
@@ -26,13 +29,15 @@ import com.rahul.focusshift.common.SurfaceReadyListener;
  * Flow: surface ready → permission OK → camera.open(...) → live preview with manual focus.
  * Start or end slider moves → lens moves there, so the user sees that focus point.
  * Frames slider sets how many photos the bracketing will take.
- * Capture button checks the settings and takes one photo at the focus the preview shows.
+ * Capture button checks the settings, takes one photo at the focus the preview shows, and saves it to the gallery.
  * Leaving the screen → camera.close().
  */
 public class Stage7SaveActivity extends AppCompatActivity implements CameraController.Listener {
 
     // Step 5.5: smallest useful difference between start and end focus, in diopters
     private static final float MIN_FOCUS_GAP = 0.05f;
+    // Step 7.1: photos are saved in Pictures/FocusStack
+    private static final String PHOTO_FOLDER = "FocusStack";
 
     // Views
     private TextureView previewView;
@@ -49,6 +54,7 @@ public class Stage7SaveActivity extends AppCompatActivity implements CameraContr
     private String cameraId;
     private float minFocusDistance;   // closest focus in diopters (10.0 on the Edge 30), 0 = fixed focus
     private CameraController camera;
+    private PhotoSaver photoSaver;    // Step 7.1: writes photos into the gallery
 
     // Bracketing settings
     private float startDiopters;      // start (nearest) focus for bracketing, in diopters
@@ -88,6 +94,7 @@ public class Stage7SaveActivity extends AppCompatActivity implements CameraContr
         minFocusDistance = CameraInfo.minFocusDistance(manager, cameraId);
 
         camera = new CameraController(this, this);
+        photoSaver = new PhotoSaver(this);
         // Step 5.2: set up both labels; end first, so the lens ends up at the start focus
         onEndSliderMoved(endSeekBar.getProgress());
         onStartSliderMoved(startSeekBar.getProgress());
@@ -177,9 +184,18 @@ public class Stage7SaveActivity extends AppCompatActivity implements CameraContr
         runOnUiThread(() -> lensText.setText(text));
     }
 
-    // Step 6.5: A photo arrived: show its size (saving it comes in Stage 7)
+    // Step 7.1: A photo arrived: save it to Pictures/FocusStack and show the result (runs on CameraThread, not the UI thread)
     @Override
-    public void onPhotoTaken(byte[] jpeg) { showText(getString(R.string.photo_received, jpeg.length / (1024f * 1024f))); }
+    public void onPhotoTaken(byte[] jpeg) {
+        // The time in milliseconds makes every file name unique
+        String fileName = "photo_" + System.currentTimeMillis() + ".jpg";
+        try {
+            photoSaver.save(jpeg, PHOTO_FOLDER, fileName);
+            showText(getString(R.string.photo_saved, PHOTO_FOLDER, fileName));
+        } catch (IOException e) {
+            showText(getString(R.string.save_failed, e.getMessage()));
+        }
+    }
 
     // ===== Helpers =====
 
