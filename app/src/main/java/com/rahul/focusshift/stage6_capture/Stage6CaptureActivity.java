@@ -177,6 +177,10 @@ public class Stage6CaptureActivity extends AppCompatActivity implements CameraCo
         runOnUiThread(() -> lensText.setText(text));
     }
 
+    // Step 6.5: A photo arrived: show its size (saving it comes in Stage 7)
+    @Override
+    public void onPhotoTaken(byte[] jpeg) { showText(getString(R.string.photo_received, jpeg.length / (1024f * 1024f))); }
+
     // ===== Helpers =====
 
     // Converts a slider position into diopters (left = closest focus, right = infinity); both sliders share max = 1000

@@ -27,6 +27,7 @@ import androidx.core.content.ContextCompat;
 import com.rahul.focusshift.R;
 import com.rahul.focusshift.common.CameraInfo;
 
+import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.List;
 
@@ -45,6 +46,9 @@ public class CameraController {
 
         // Where the lens really is and whether it is moving (only called when something changed)
         void onLensUpdate(float diopters, boolean moving);
+
+        // Step 6.5: A photo arrived as a complete JPEG file in memory
+        void onPhotoTaken(byte[] jpeg);
     }
 
     private static final int MAX_PREVIEW_WIDTH = 1920;
@@ -125,15 +129,8 @@ public class CameraController {
         public void onCaptureCompleted(@NonNull CameraCaptureSession session, @NonNull CaptureRequest request, @NonNull TotalCaptureResult result) { reportLens(result); }
     };
 
-    // Step 6.4: Receives the "receipt" of the photo request (once per photo)
+    // Step 6.4: Receives the "receipt" of the photo request (the photo itself arrives in onPhotoAvailable)
     private final CameraCaptureSession.CaptureCallback photoCaptureCallback = new CameraCaptureSession.CaptureCallback() {
-
-        // The photo was taken: report where the lens really was
-        @Override
-        public void onCaptureCompleted(@NonNull CameraCaptureSession session, @NonNull CaptureRequest request, @NonNull TotalCaptureResult result) {
-            Float lens = result.get(CaptureResult.LENS_FOCUS_DISTANCE);
-            report(R.string.photo_captured, lens != null ? lens : -1f);
-        }
 
         // The camera could not take the photo
         @Override
@@ -211,8 +208,8 @@ public class CameraController {
             photoSize = CameraInfo.largestJpegSize(manager, cameraId);
             // maxImages = 2: at most two photos waiting to be read at the same time
             imageReader = ImageReader.newInstance(photoSize.getWidth(), photoSize.getHeight(), ImageFormat.JPEG, 2);
-            // Step 6.4 (temporary): empty the inbox so it never fills up; Step 6.5 reads the bytes instead
-            imageReader.setOnImageAvailableListener(this::discardPhoto, handler);
+            // Step 6.5: when a photo lands in the inbox, read it on CameraThread
+            imageReader.setOnImageAvailableListener(this::onPhotoAvailable, handler);
 
             // Step 6.3: the session must know ALL outputs in advance; each request later picks its own target
             List<OutputConfiguration> outputs = Arrays.asList(
@@ -281,11 +278,17 @@ public class CameraController {
         }
     }
 
-    // Step 6.4 (temporary): Takes the photo out of the inbox and throws it away
-    private void discardPhoto(ImageReader reader) {
-        Image image = reader.acquireLatestImage();
-        // Every Image must be closed, or the inbox stays full and the camera stops delivering photos
-        if (image != null) image.close();
+    // Step 6.5: Takes the photo out of the inbox, copies its JPEG bytes and hands them to the screen
+    private void onPhotoAvailable(ImageReader reader) {
+        // try-with-resources closes the Image even if something fails; an unclosed Image blocks the inbox
+        try (Image image = reader.acquireNextImage()) {
+            if (image == null) return;
+            // A JPEG Image has one "plane": a buffer that holds the complete JPEG file
+            ByteBuffer buffer = image.getPlanes()[0].getBuffer();
+            byte[] jpeg = new byte[buffer.remaining()];
+            buffer.get(jpeg);
+            listener.onPhotoTaken(jpeg);
+        }
     }
 
     // Reads where the lens was for one frame and reports it, but only when something changed
