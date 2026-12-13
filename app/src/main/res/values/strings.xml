@@ -69,7 +69,4 @@
     <string name="settings_locked_wb_only">Locked: white balance (exposure stays automatic on this phone)</string>
     <string name="countdown">Starting in %1$d… tap to cancel</string>
     <string name="countdown_cancelled">Cancelled.</string>
-
-
-    <string name="app_name">FocusShift</string>
 </resources>
