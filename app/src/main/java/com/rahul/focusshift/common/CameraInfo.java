@@ -1,5 +1,6 @@
 package com.rahul.focusshift.common;
 
+import android.graphics.ImageFormat;
 import android.graphics.SurfaceTexture;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
@@ -51,6 +52,15 @@ public final class CameraInfo {
             if (fits && (best == null || area(s) > area(best))) best = s;
         }
         return best != null ? best : sizes[0];
+    }
+
+    // Step 6.1: Returns the largest JPEG photo size the camera supports
+    public static Size largestJpegSize(CameraManager manager, String cameraId) throws CameraAccessException {
+        StreamConfigurationMap map = manager.getCameraCharacteristics(cameraId).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+        Size[] sizes = map.getOutputSizes(ImageFormat.JPEG);
+        Size best = sizes[0];
+        for (Size s : sizes) if (area(s) > area(best)) best = s;
+        return best;
     }
 
     // Returns the number of pixels in a size

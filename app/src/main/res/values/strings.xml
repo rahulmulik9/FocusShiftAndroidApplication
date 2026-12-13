@@ -38,4 +38,5 @@
     <string name="error_too_few_frames">Choose at least 2 frames.</string>
     <string name="error_same_focus">Start and end focus must be different.</string>
     <string name="open_stage6">Stage 6: Capture one photo</string>
+    <string name="photo_size_ready">Preview ready. Photo size: %1$d × %2$d</string>
 </resources>

@@ -3,6 +3,7 @@ package com.rahul.focusshift.stage6_capture;
 import android.Manifest;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.graphics.ImageFormat;
 import android.graphics.SurfaceTexture;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCaptureSession;
@@ -13,6 +14,7 @@ import android.hardware.camera2.CaptureResult;
 import android.hardware.camera2.TotalCaptureResult;
 import android.hardware.camera2.params.OutputConfiguration;
 import android.hardware.camera2.params.SessionConfiguration;
+import android.media.ImageReader;
 import android.os.Handler;
 import android.util.Size;
 import android.view.Surface;
@@ -62,6 +64,8 @@ public class CameraController {
     private Size previewSize;
     private Surface previewSurface;
     private CaptureRequest.Builder previewRequestBuilder;   // the preview "order form", reused for every focus change
+    private Size photoSize;                                 // Step 6.1: full JPEG photo size
+    private ImageReader imageReader;                        // Step 6.1: second "inbox" that receives JPEG photos
     private volatile float focusDiopters = 0f;              // focus to use (0 = infinity), set from the main thread
 
     // Last lens values reported, so the screen is only told about changes
@@ -161,6 +165,8 @@ public class CameraController {
         if (cameraDevice != null) releaseCamera(cameraDevice);
         // A new Surface is created each time the camera opens, so free the old one
         if (previewSurface != null) { previewSurface.release(); previewSurface = null; }
+        // Step 6.1: free the photo inbox and its memory
+        if (imageReader != null) { imageReader.close(); imageReader = null; }
         handler = null;
         lastLensDiopters = -1f;
     }
@@ -175,6 +181,11 @@ public class CameraController {
             texture.setDefaultBufferSize(previewSize.getWidth(), previewSize.getHeight());
             // The camera writes frames into a Surface, not directly into the TextureView
             previewSurface = new Surface(texture);
+
+            // Step 6.1: a second inbox for full-size JPEG photos (joins the session in Step 6.3)
+            photoSize = CameraInfo.largestJpegSize(manager, cameraId);
+            // maxImages = 2: at most two photos waiting to be read at the same time
+            imageReader = ImageReader.newInstance(photoSize.getWidth(), photoSize.getHeight(), ImageFormat.JPEG, 2);
 
             SessionConfiguration config = new SessionConfiguration(
                     SessionConfiguration.SESSION_REGULAR,                                   // normal session
@@ -196,7 +207,8 @@ public class CameraController {
             previewRequestBuilder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
             previewRequestBuilder.set(CaptureRequest.LENS_FOCUS_DISTANCE, focusDiopters);
             captureSession.setRepeatingRequest(previewRequestBuilder.build(), previewCaptureCallback, handler);
-            report(R.string.focus_fixed, focusDiopters);
+            // Step 6.1: show the photo size, so we know the ImageReader was created
+            report(R.string.photo_size_ready, photoSize.getWidth(), photoSize.getHeight());
         } catch (CameraAccessException e) {
             report(R.string.preview_failed, e.getMessage());
         }
