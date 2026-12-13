@@ -25,7 +25,8 @@ import androidx.core.content.ContextCompat;
 import com.rahul.focusshift.R;
 import com.rahul.focusshift.common.CameraInfo;
 
-import java.util.Collections;
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * All Camera2 work for Stage 6: open the camera, show the preview, set manual focus, take a photo, close.
@@ -182,16 +183,21 @@ public class CameraController {
             // The camera writes frames into a Surface, not directly into the TextureView
             previewSurface = new Surface(texture);
 
-            // Step 6.1: a second inbox for full-size JPEG photos (joins the session in Step 6.3)
+            // Step 6.1: a second inbox for full-size JPEG photos
             photoSize = CameraInfo.largestJpegSize(manager, cameraId);
             // maxImages = 2: at most two photos waiting to be read at the same time
             imageReader = ImageReader.newInstance(photoSize.getWidth(), photoSize.getHeight(), ImageFormat.JPEG, 2);
 
+            // Step 6.3: the session must know ALL outputs in advance; each request later picks its own target
+            List<OutputConfiguration> outputs = Arrays.asList(
+                    new OutputConfiguration(previewSurface),                // output 1: the screen
+                    new OutputConfiguration(imageReader.getSurface()));     // output 2: JPEG photos
+
             SessionConfiguration config = new SessionConfiguration(
-                    SessionConfiguration.SESSION_REGULAR,                                   // normal session
-                    Collections.singletonList(new OutputConfiguration(previewSurface)),    // WHAT: all outputs
-                    handler::post,                                                          // WHICH THREAD: CameraThread
-                    sessionStateCallback);                                                  // WHO gets the result
+                    SessionConfiguration.SESSION_REGULAR,       // normal session
+                    outputs,                                    // WHAT: all outputs
+                    handler::post,                              // WHICH THREAD: CameraThread
+                    sessionStateCallback);                      // WHO gets the result
             cameraDevice.createCaptureSession(config);
         } catch (CameraAccessException e) {
             report(R.string.session_failed, e.getMessage());
@@ -207,8 +213,8 @@ public class CameraController {
             previewRequestBuilder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
             previewRequestBuilder.set(CaptureRequest.LENS_FOCUS_DISTANCE, focusDiopters);
             captureSession.setRepeatingRequest(previewRequestBuilder.build(), previewCaptureCallback, handler);
-            // Step 6.1: show the photo size, so we know the ImageReader was created
-            report(R.string.photo_size_ready, photoSize.getWidth(), photoSize.getHeight());
+            // Step 6.3: the session accepted both outputs (preview + photo)
+            report(R.string.photo_output_ready, photoSize.getWidth(), photoSize.getHeight());
         } catch (CameraAccessException e) {
             report(R.string.preview_failed, e.getMessage());
         }
