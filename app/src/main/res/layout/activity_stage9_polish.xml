@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Step 9.7: ConstraintLayout places views by rules: preview at the top, controls directly below it -->
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/main"
     android:layout_width="match_parent"
@@ -7,20 +9,26 @@
     android:background="#000000"
     tools:context=".stage9_polish.Stage9PolishActivity">
 
-    <!-- Bottom layer: the live camera image, full screen -->
+    <!-- The live camera image: full width, height from the ratio (3:4 = the photo's shape on an upright phone).
+         fitPreview() replaces the ratio with the camera's real frame shape once the preview starts. -->
     <TextureView
         android:id="@+id/previewView"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintDimensionRatio="3:4"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- Top layer: all controls and texts, stacked at the bottom, semi-transparent -->
+    <!-- All controls and texts, directly below the preview (they never cover it) -->
     <LinearLayout
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
-        android:background="#80000000"
         android:orientation="vertical"
-        android:padding="12dp">
+        android:padding="12dp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/previewView">
 
         <!-- Step 5.1 – Start focus: label + slider (starts left = closest) -->
         <LinearLayout
@@ -94,7 +102,7 @@
 
         </LinearLayout>
 
-        <!-- Step 5.4 – Capture button (shows the plan for now; takes photos from Stage 6) -->
+        <!-- Step 5.4 – Capture button (label shows progress while capturing) -->
         <Button
             android:id="@+id/captureButton"
             android:layout_width="match_parent"
@@ -102,7 +110,7 @@
             android:layout_marginTop="8dp"
             android:text="@string/capture" />
 
-        <!-- Status messages from the camera and the capture plan -->
+        <!-- Status messages from the camera -->
         <TextView
             android:id="@+id/infoText"
             android:layout_width="match_parent"
@@ -121,4 +129,4 @@
 
     </LinearLayout>
 
-</FrameLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>

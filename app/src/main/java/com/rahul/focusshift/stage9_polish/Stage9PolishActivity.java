@@ -6,13 +6,13 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.TextureView;
-import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.constraintlayout.widget.ConstraintLayout;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -340,14 +340,15 @@ public class Stage9PolishActivity extends AppCompatActivity implements CameraCon
         runOnUiThread(() -> captureButton.setText(text));
     }
 
-    // Step 9.7: Makes the preview as tall as the camera's shape needs for the screen width, so nothing is stretched
+    // Step 9.7: Gives the preview the camera's real frame shape, so nothing is stretched
     private void fitPreview(int frameWidth, int frameHeight) {
         // Camera sizes are landscape (e.g. 1440 × 1080); on an upright phone the picture is turned, so it is taller than wide
-        float tallSide = Math.max(frameWidth, frameHeight);
-        float shortSide = Math.min(frameWidth, frameHeight);
-        ViewGroup.LayoutParams params = previewView.getLayoutParams();
-        params.height = Math.round(previewView.getWidth() * tallSide / shortSide);
-        // A new size makes Android lay the view out again
+        int shortSide = Math.min(frameWidth, frameHeight);
+        int tallSide = Math.max(frameWidth, frameHeight);
+        ConstraintLayout.LayoutParams params = (ConstraintLayout.LayoutParams) previewView.getLayoutParams();
+        // "width:height" – ConstraintLayout computes the height from the full screen width
+        params.dimensionRatio = shortSide + ":" + tallSide;
+        // New layout rules make Android lay the view out again; the controls follow, because they hang below it
         previewView.setLayoutParams(params);
     }
 
