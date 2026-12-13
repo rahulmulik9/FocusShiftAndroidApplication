@@ -25,6 +25,7 @@ import com.rahul.focusshift.common.SurfaceReadyListener;
 import java.io.IOException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 
 /**
  * Stage 8 – Focus bracketing loop (starts as a copy of Stage 7). This class is the screen only.
@@ -224,8 +225,8 @@ public class Stage8BracketingActivity extends AppCompatActivity implements Camer
     // Step 7.1 + 7.3 + 8.4: A photo arrived: save it into the session folder, then continue the loop (runs on CameraThread)
     @Override
     public void onPhotoTaken(byte[] jpeg) {
-        // The time in milliseconds makes every file name unique
-        String fileName = "photo_" + System.currentTimeMillis() + ".jpg";
+        // Step 8.5: frame_001.jpg, frame_002.jpg … – the number is the position in the focus order (start → end)
+        String fileName = String.format(Locale.US, "frame_%03d.jpg", frameIndex + 1);
         try {
             photoSaver.save(jpeg, sessionFolder, fileName);
             showText(getString(R.string.photo_saved, sessionFolder, fileName));
